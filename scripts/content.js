@@ -1,15 +1,12 @@
 // checks whether the right page is open
 // then fetches session id from cookie
 // then calls tooling API to get flow definition
-// then creates mouse over event handlers on each of the flow elements
-// the handlers will display a tooltip with information from the element found in the flow definition
+// then creates mouse over event handlers on each of the flow Divents
+// the handlers will display a tooltip with information from the Divent found in the flow definition
 
 const GETSESSION = "getSession";
 
 let sessionId, flowDefinition;
-
-
-// ( function() {
 
 // only execute event setup if within the right page
 let url = location.href;
@@ -18,34 +15,71 @@ if( url.includes( '/contact-flows/' ) ) {
     let getHostMessage = { message: GETSESSION
         , url: location.protocol + '//' + location.host 
     };
-    chrome.runtime.sendMessage( getHostMessage, resultData => {
-        // console.log( resultData );
-        sessionId = resultData;
+    try {
+        chrome.runtime.sendMessage( getHostMessage, resultData => {
+            // console.log( resultData );
+            sessionId = resultData;
 
-        // now that session is available, get flow definition
-        let response = getFlowDefinition( sessionId );
+            // now that session is available, get flow definition
+            let response = getFlowDefinition( sessionId );
+        } );
+    } catch( e ) {
+        console.error( e.message );
+    }
+
+    postLoad();
+}
+
+let get_methods = function( obj ) {
+    return Object.getOwnPropertyNames( obj ).filter( (item) => {
+        try {
+            return typeof obj[ item ] === 'function';
+        } catch( e ) {
+            return false;
+        }
     } );
+}
 
-    // var originalAddEventListener = EventTarget.prototype.addEventListener;
+let wrap_class = function( item ) {
+    let thePrototype = ( item.prototype == undefined ? Object.getPrototypeOf( item ) : item.prototype );
+    if( item.thePrototype == undefined ) {
+        return;
+    }
+    let methods = get_methods( item.prototype );
+    methods.forEach( ( method_name ) => {
+        let original = item.prototype[ method_name ];
+        item.prototype[ method_name ] = function ( ...args ) {
+            console.log( method_name, ...args );
+            let output = original.apply( this, arguments );
+            return output;
+        }
+    } );
+}
 
-    // EventTarget.prototype.addEventListener = function( eventName, eventHandler ) {
-    //     if( eventName === 'mousemove' ) {
-    //         // add the custom handler
-    //         originalAddEventListener.call( this, eventName, function( event ) {
-    //             // custom behavior
-                
-    //             // Executing the original handler
-    //             eventHandler( event );
+// wrap_class( window.CanvasRenderingContext2D );
 
-    //             console.log( event );
-    //         });
+var postLoadTimer = '';
+function postLoad() {
+    // // let canvasList = document.querySelectorAll( 'canvas' );
 
-    //     } else {
-    //         // For non-canvas move events or non-move canvas events.
-    //         originalAddEventListener.call( this, eventName, eventHandler );
-    //     }
-    // };
+    // // if( canvasList.length < 2 ) {
+    // if( window.grid == undefined ) {
+    //     // nodes not created, try again in 2 secs
+    //     postLoadTimer = setTimeout( () => {
+    //         postLoad();
+    //     }, 2000 );
+    //     return;
+    // }
 
+    // clearTimeout( postLoadTimer );
+
+    // console.log( 'postLoad executed' );
+
+    // // let theCanvas = canvasList[ 1 ];
+    // // const ctx = theCanvas.getContext( "2d" );
+    // // wrap_class( ctx );
+
+    // wrap_class( window.grid );
 }
 
 function getFlowDefinition( sessionId ) {
@@ -70,61 +104,88 @@ function getFlowDefinition( sessionId ) {
                         // console.log( JSON.parse( flowDefinition.contactFlowContent ) );
                         flowDefinition.contactFlowContent = JSON.parse( flowDefinition.contactFlowContent );
                         
-                        addHoverEventsOnCanvas( flowDefinition );
+                        buildDiagram( flowDefinition );
                     } );
 }
 
-let addHoverTimeout;
-function addHoverEventsOnCanvas( flowDefinitionParam ) {
-    let canvas = document.querySelectorAll( "canvas" );
-    if( canvas.length <= 0 ) { 
-        // nodes not created, try again in 2 secs
-        addHoverTimeout = setTimeout( () => {
-            addHoverEventsOnCanvas( flowDefinitionParam );
-        }, 2000 );
-        return;
+function buildDiagram( flowDefinitionParam ) {
+    let contactFlowContent = flowDefinitionParam.contactFlowContent;
+    let entryPoint = contactFlowContent.Metadata?.entryPointPosition;
+
+    let actionPosMap = new Map();
+    for( attribute in contactFlowContent.Metadata?.ActionMetadata ) {
+        actionPosMap.set( attribute, contactFlowContent.Metadata.ActionMetadata[ attribute ] );
     }
-    clearTimeout( addHoverTimeout );
 
-    // 2nd canvas is the flow canvas, 1st is minimap
-    let flowCanvas = canvas[ 1 ];
-    let canvasRect = flowCanvas.getBoundingClientRect();
-    let mouseMoveAction = ( event ) => {
-        let x = event.clientX - canvasRect.left; 
-        let y = event.clientY - canvasRect.top;
-        console.log( 'mouse pos on flowCanvas', x, y );
-        console.log( '1/2 mouse pos on flowCanvas', x/2, y/2 );
+    let actionArray = contactFlowContent.Actions;
+    let actionMap = new Map();
+    let jsonFlow = '{ "class": "go.GraphLinksModel","linkFromPortIdProperty": "fromPort","linkToPortIdProperty": "toPort","nodeDataArray": [';
+    let jsonFlow2 = '';
+    actionArray.forEach( action => {
+        let actionPos = actionPosMap.get( action.Identifier );
+        actionMap.set( action.Identifier, { ...action, ...actionPos } );
 
-        let metadata = flowDefinitionParam.contactFlowContent.Metadata.ActionMetadata;
-        for( const prop in metadata ) {
-            let metadataX = metadata[ prop ].position.x;
-            let metadataY = metadata[ prop ].position.y;
-            console.log( 'metadata pos for ' + prop, metadataX, metadataY );
-        }
-    };
+        // {"key":-1, "category":"Start", "loc":"175 0", "text":"Start"},
+        let x = actionPos.position?.x ?? 0;
+        let y = actionPos.position?.y ?? 0;
+        jsonFlow += `{"key":"${action.Identifier}", "loc":"${x} ${y}", "text":"${action.Type}"},`;
+        // {"from":1, "to":2, "fromPort":"B", "toPort":"T"},
+        jsonFlow2 += `{"from":"${action.Identifier}", "to":"${action.Transitions?.NextAction}", "fromPort":"B", "toPort":"T"},`;
+    } );
 
-    flowCanvas.addEventListener( 'mousemove', mouseMoveAction, true );
+    jsonFlow = jsonFlow.substring( 0, jsonFlow.length - 1 );
+    jsonFlow2 = jsonFlow2.substring( 0, jsonFlow2.length - 1 );
+    jsonFlow += '],"linkDataArray": [' + jsonFlow2 + ']}';
 
-    // flowCanvas.addEventListener( 'mousemove', function( event ) {
-    //     let x = event.clientX - canvasRect.left; 
-    //     let y = event.clientY - canvasRect.top;
-    //     console.log( 'mouse pos on flowCanvas', x, y );
+    console.log( actionMap );
 
-    //     let metadata = flowDefinition.contactFlowContent.Metadata.ActionMetadata;
-    //     for( const prop in metadata ) {
-    //         let metadataX = metadata[ prop ].position.x;
-    //         let metadataY = metadata[ prop ].position.y;
-    //         console.log( 'metadata pos for ' + prop, metadataX, metadataY );
-    //     }
+    console.log( jsonFlow );
 
-    //     // console.log( 'mousemove event', event.screenX, event.screenY, event.clientX, event.clientY );
+    // let popupSrc = chrome.runtime.getURL( "popup.html" );
+    // let popupElement = document.createElement( "iframe" );
 
-    //     // let pixelData = flowCanvas.getContext('2d').getImageData( event.offsetX, event.offsetY, 10, 10).data;
-    //     // console.log( 'pixelData', pixelData );
-  
+    // // popupElement.contentWindow.document.open();
+    // // popupElement.contentWindow.document.write( popupSrc );
+    // // popupElement.contentWindow.document.close();
+    // popupElement.style.width = "1280px";
+    // popupElement.style.height = "960px";
+    // popupElement.style.marginLeft = "5rem";
 
-    //  }, true ); // true = event in the capturing phase, before canvas handler
+    // // popupElement.className = "insext-popup";
+    // popupElement.src = popupSrc;
+    // document.body.appendChild( popupElement );
+
+    // popupElement.focus();
+
+
+
+    
+
+    // let w = window.open( '' );
+    // let newDoc = w.document.write( diagramPage );
+
+    // let newDiv = w.document.createElement( 'div' );
+    // w.document.body.appendChild( newDiv );
+    // let newBr = w.document.createElement( 'br' );
+
+    // actionMap.forEach( ( v, k ) => {
+    //     let keyText = w.document.createTextNode( k );
+    //     newDiv.appendChild( keyText );
+    //     newDiv.appendChild( newBr );
+    //     let valueText = w.document.createTextNode( v );
+    //     newDiv.appendChild( valueText );
+    //     newDiv.appendChild( newBr );
+    //     newDiv.appendChild( newBr );
+    // } );
+
+
+    // chrome.windows.create( {
+    //     url: 'google.com'
+    // } );
+
+    // w.document.body.appendChild( w.document.createDivent( 'iframe' ) )
+    //         .src = 'data:application/octet-stream;base64,SWYgSSBoYWQgYSBuaWNrbGUgZm9yIGV2ZXJ5IHRpbWUgSSBoYWQgYSBuaWNrbGUsIEknZCBoYXZlIGVhdGVuIHR3aWNlIGFzIG1hbnkgcGlja2xlcy4=';
+    // window.open( 'data:application/text;base64,SWYgSSBoYWQgYSBuaWNrbGUgZm9yIGV2ZXJ5IHRpbWUgSSBoYWQgYSBuaWNrbGUsIEknZCBoYXZlIGVhdGVuIHR3aWNlIGFzIG1hbnkgcGlja2xlcy4=' );
+
+    
 }
-
-
-// } ) ();

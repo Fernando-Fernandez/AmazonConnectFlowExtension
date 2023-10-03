@@ -24,9 +24,11 @@
     ]
     , "web_accessible_resources": [ {
       "matches": [ 
-        "https://*.connect.aws/*"
+        "https://*/*"
       ],
-      "resources": [ "scripts/*" ]
+      "resources": [ 
+        "scripts/*", "popup.html"
+      ]
     } ]
   
     , "background": {

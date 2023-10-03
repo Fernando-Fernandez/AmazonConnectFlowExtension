@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>Flow diagram</title>
+    <style>
+        @media print {
+            @page {size: landscape}
+            button {
+              display: none;
+            }
+            #flow {
+                border: none!important;
+            }
+        }
+        #flow {
+            width: 100%; 
+            height: 90vh; 
+            overflow: auto; 
+            border: 1px solid lightgray;
+        }
+    </style>
+</head>
+<body>
+    <div>
+        <button onclick="zoomIn()" >Zoom In</button>
+        <button onclick="zoomOut()" >Zoom Out</button>
+        <!-- <button onclick="copy()" >Copy</button> -->
+        <button onclick="printSvg()" >Print</button>
+        <button onclick="save()" >Save</button>
+    </div>
+    <div id="flow" >
+    </div>
+    <script src="test.js" />
+    <script>
+        load();
+    </script>
+</body>
+</html>

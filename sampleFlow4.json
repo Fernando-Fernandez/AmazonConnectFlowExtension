@@ -1,0 +1,2120 @@
+{
+    "arn": "arn:aws:connect:us-west-2:162798700688:instance/2035f76c-ec9e-4819-8edc-a8b4df501747/contact-flow/7855ed07-8756-42a7-8e21-92b8c0224653",
+    "contactFlowContent": {
+        "Version": "2019-10-30",
+        "StartAction": "1b40d5d7-12d9-4891-8de1-c70ea32f9582",
+        "Metadata": {
+            "entryPointPosition": {
+                "x": -6061.6,
+                "y": 68.8
+            },
+            "ActionMetadata": {
+                "b7474de6-56ed-4804-b672-0ca89781d4cb": {
+                    "position": {
+                        "x": -3816,
+                        "y": 39.2
+                    },
+                    "children": [
+                        "d5817bba-8dbc-470d-bde5-fb384b7371b6"
+                    ],
+                    "overrideConsoleVoice": true,
+                    "fragments": {
+                        "SetContactData": "d5817bba-8dbc-470d-bde5-fb384b7371b6"
+                    },
+                    "overrideLanguageAttribute": true
+                },
+                "d5817bba-8dbc-470d-bde5-fb384b7371b6": {
+                    "position": {
+                        "x": -3816,
+                        "y": 39.2
+                    },
+                    "dynamicParams": []
+                },
+                "1ee358ef-d19e-4bdb-b5d9-33d2146e8779": {
+                    "position": {
+                        "x": 1416.8,
+                        "y": 264.8
+                    }
+                },
+                "2c26819d-53ad-45e7-aeb8-9dd2d54f35a6": {
+                    "position": {
+                        "x": 185.6,
+                        "y": 568
+                    },
+                    "dynamicParams": []
+                },
+                "8668863a-3d82-4a7c-8cb9-f820afff9290": {
+                    "position": {
+                        "x": 415.2,
+                        "y": 476.8
+                    },
+                    "conditions": [],
+                    "conditionMetadata": [
+                        {
+                            "id": "c5eb1d95-0f2b-4724-827d-630396a6b0cb",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "null"
+                        },
+                        {
+                            "id": "62d8cd70-bc1d-4637-a12e-cefe786e8e35",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "$.Attributes.emptyString"
+                        }
+                    ]
+                },
+                "5d60166a-0341-4d1f-951c-547594d69e19": {
+                    "position": {
+                        "x": 643.2,
+                        "y": 643.2
+                    },
+                    "parameters": {
+                        "SSML": {
+                            "useDynamic": true
+                        }
+                    },
+                    "useDynamic": true
+                },
+                "ed298cb4-dc5d-4547-81d3-aac742fd5f1c": {
+                    "position": {
+                        "x": 1184.8,
+                        "y": 208
+                    }
+                },
+                "e47e00bc-5a9b-4def-a1d8-8545925b15a6": {
+                    "position": {
+                        "x": 1184.8,
+                        "y": 6.4
+                    },
+                    "parameters": {
+                        "FlowModuleId": {
+                            "displayName": "AAA_Get_Queue_ARN"
+                        }
+                    },
+                    "contactFlowModuleName": "AAA_Get_Queue_ARN"
+                },
+                "fe202311-acda-43ca-9304-7039d8511fe9": {
+                    "position": {
+                        "x": 937.6,
+                        "y": 8
+                    },
+                    "dynamicParams": []
+                },
+                "Set queue": {
+                    "position": {
+                        "x": 938.4,
+                        "y": 207.2
+                    },
+                    "isFriendlyName": true,
+                    "parameters": {
+                        "QueueId": {
+                            "useDynamic": true
+                        }
+                    },
+                    "useDynamic": true
+                },
+                "01b55ad9-746f-4d57-8f9f-be6b2b9632fb": {
+                    "position": {
+                        "x": 675.2,
+                        "y": 6.4
+                    },
+                    "conditions": [],
+                    "conditionMetadata": [
+                        {
+                            "id": "6a9d323b-e08c-4649-9f1d-bc2914bef1f1",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "null"
+                        },
+                        {
+                            "id": "96368322-9c11-49cd-b0d1-369499f81e0a",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "$.Attributes.emptyString"
+                        }
+                    ]
+                },
+                "Set Transfer Phone": {
+                    "position": {
+                        "x": 180,
+                        "y": 224.8
+                    },
+                    "isFriendlyName": true,
+                    "parameters": {
+                        "ThirdPartyPhoneNumber": {
+                            "useDynamic": true
+                        }
+                    }
+                },
+                "is_flow": {
+                    "position": {
+                        "x": -62.4,
+                        "y": 435.2
+                    },
+                    "isFriendlyName": true,
+                    "conditions": [],
+                    "conditionMetadata": [
+                        {
+                            "id": "19f567f3-71c3-43a3-9e15-7edc013864fe",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "true"
+                        }
+                    ]
+                },
+                "40f7c1f8-72be-495d-a44f-17936d5a4d03": {
+                    "position": {
+                        "x": 423.2,
+                        "y": 8.8
+                    },
+                    "parameters": {
+                        "FlowModuleId": {
+                            "displayName": "AAA_Get_Queue_ARN"
+                        }
+                    },
+                    "contactFlowModuleName": "AAA_Get_Queue_ARN"
+                },
+                "is_transfer": {
+                    "position": {
+                        "x": -62.4,
+                        "y": 220.8
+                    },
+                    "isFriendlyName": true,
+                    "conditions": [],
+                    "conditionMetadata": [
+                        {
+                            "id": "de53c24a-3bec-42f6-b45d-c02683b6c2b6",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "true"
+                        }
+                    ]
+                },
+                "Create VCR": {
+                    "position": {
+                        "x": -5694.4,
+                        "y": 48.8
+                    },
+                    "isFriendlyName": true,
+                    "parameters": {
+                        "LambdaFunctionARN": {
+                            "displayName": "aaamwgscvdevw2-InvokeTelephonyIntegrationApiFunction:active"
+                        }
+                    },
+                    "dynamicMetadata": {
+                        "methodName": false
+                    }
+                },
+                "Store VCR ID": {
+                    "position": {
+                        "x": -5466.4,
+                        "y": 49.6
+                    },
+                    "isFriendlyName": true,
+                    "parameters": {
+                        "Attributes": {
+                            "voiceCallId": {
+                                "useDynamic": true
+                            }
+                        }
+                    },
+                    "dynamicParams": [
+                        "voiceCallId"
+                    ]
+                },
+                "1b40d5d7-12d9-4891-8de1-c70ea32f9582": {
+                    "position": {
+                        "x": -5928.8,
+                        "y": 49.6
+                    }
+                },
+                "30a3d93b-7073-4360-8e71-e483951d38dd": {
+                    "position": {
+                        "x": 179.2,
+                        "y": 6.4
+                    },
+                    "parameters": {
+                        "Attributes": {
+                            "configRef": {
+                                "useDynamic": true
+                            }
+                        }
+                    },
+                    "dynamicParams": [
+                        "configRef"
+                    ]
+                },
+                "c608902e-48b5-4281-944d-eb6b6600a7cb": {
+                    "position": {
+                        "x": 448.8,
+                        "y": 201.6
+                    },
+                    "conditions": [],
+                    "conditionMetadata": [
+                        {
+                            "id": "b5fd86ea-3647-4cfa-a510-3ab06aabebae",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "null"
+                        },
+                        {
+                            "id": "8ac1a0bc-4973-4528-953a-5e847ce76bc0",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "$.Attributes.emptyString"
+                        }
+                    ]
+                },
+                "b7cbd304-1e14-480c-8382-b55b701b47de": {
+                    "position": {
+                        "x": 676,
+                        "y": 367.2
+                    },
+                    "parameters": {
+                        "SSML": {
+                            "useDynamic": true
+                        }
+                    },
+                    "useDynamic": true
+                },
+                "Save DNIS Config": {
+                    "position": {
+                        "x": -747.2,
+                        "y": 9.6
+                    },
+                    "isFriendlyName": true,
+                    "parameters": {
+                        "Attributes": {
+                            "fallback": {
+                                "useDynamic": true
+                            },
+                            "greeting_prompt": {
+                                "useDynamic": true
+                            },
+                            "region": {
+                                "useDynamic": true
+                            },
+                            "is_flow": {
+                                "useDynamic": true
+                            },
+                            "flow_entry": {
+                                "useDynamic": true
+                            },
+                            "is_direct_to_queue": {
+                                "useDynamic": true
+                            },
+                            "queue_name": {
+                                "useDynamic": true
+                            },
+                            "is_transfer": {
+                                "useDynamic": true
+                            },
+                            "transfer_phone_number": {
+                                "useDynamic": true
+                            },
+                            "premiere": {
+                                "useDynamic": true
+                            },
+                            "call_reason": {
+                                "useDynamic": true
+                            },
+                            "is_member": {
+                                "useDynamic": true
+                            },
+                            "locale": {
+                                "useDynamic": true
+                            }
+                        }
+                    },
+                    "dynamicParams": [
+                        "fallback",
+                        "greeting_prompt",
+                        "region",
+                        "is_flow",
+                        "flow_entry",
+                        "is_direct_to_queue",
+                        "queue_name",
+                        "is_transfer",
+                        "transfer_phone_number",
+                        "premiere",
+                        "call_reason",
+                        "is_member",
+                        "locale"
+                    ]
+                },
+                "Get Lambda ARN's": {
+                    "position": {
+                        "x": -5238.4,
+                        "y": 48
+                    },
+                    "isFriendlyName": true,
+                    "parameters": {
+                        "LambdaFunctionARN": {
+                            "displayName": "aaa_dev_us-west-2_config_retrieval"
+                        }
+                    },
+                    "dynamicMetadata": {
+                        "typing": false,
+                        "indexing": false,
+                        "query": false
+                    }
+                },
+                "Get Lex ARN's": {
+                    "position": {
+                        "x": -4772,
+                        "y": 46.4
+                    },
+                    "isFriendlyName": true,
+                    "parameters": {
+                        "LambdaFunctionARN": {
+                            "useDynamic": true
+                        }
+                    },
+                    "dynamicMetadata": {
+                        "typing": false,
+                        "indexing": false,
+                        "query": false
+                    },
+                    "useDynamic": true
+                },
+                "Store Lambda Arn's": {
+                    "position": {
+                        "x": -4996,
+                        "y": 46.4
+                    },
+                    "isFriendlyName": true,
+                    "parameters": {
+                        "Attributes": {
+                            "lambdaConfigRetrieval": {
+                                "useDynamic": true
+                            },
+                            "lambdaConnectSyncUtil": {
+                                "useDynamic": true
+                            },
+                            "lambdaPinpointValidate": {
+                                "useDynamic": true
+                            },
+                            "lambdaSfUtil": {
+                                "useDynamic": true
+                            }
+                        }
+                    },
+                    "dynamicParams": [
+                        "lambdaConfigRetrieval",
+                        "lambdaConnectSyncUtil",
+                        "lambdaPinpointValidate",
+                        "lambdaSfUtil"
+                    ]
+                },
+                "Store Lex Arn's": {
+                    "position": {
+                        "x": -4528.8,
+                        "y": 45.6
+                    },
+                    "isFriendlyName": true,
+                    "dynamicParams": []
+                },
+                "Get Module ARN's": {
+                    "position": {
+                        "x": -4291.2,
+                        "y": 44
+                    },
+                    "isFriendlyName": true,
+                    "parameters": {
+                        "LambdaFunctionARN": {
+                            "useDynamic": true
+                        }
+                    },
+                    "dynamicMetadata": {
+                        "typing": false,
+                        "indexing": false,
+                        "query": false
+                    },
+                    "useDynamic": true
+                },
+                "Store Module Arn's": {
+                    "position": {
+                        "x": -4057.6,
+                        "y": 43.2
+                    },
+                    "isFriendlyName": true,
+                    "parameters": {
+                        "Attributes": {
+                            "AAA_Flow_Attributes": {
+                                "useDynamic": true
+                            },
+                            "AAA_Get_Flow_ARN": {
+                                "useDynamic": true
+                            },
+                            "AAA_Get_Queue_ARN": {
+                                "useDynamic": true
+                            },
+                            "AAA_Lex_Dialog": {
+                                "useDynamic": true
+                            },
+                            "AAA_Menu_Dialog": {
+                                "useDynamic": true
+                            },
+                            "AAA_Phone_Lookup": {
+                                "useDynamic": true
+                            },
+                            "AAA_Prompt_Dialog": {
+                                "useDynamic": true
+                            },
+                            "AAA_Queue_Logic": {
+                                "useDynamic": true
+                            },
+                            "AAA_Set_Voice": {
+                                "useDynamic": true
+                            }
+                        }
+                    },
+                    "dynamicParams": [
+                        "AAA_Flow_Attributes",
+                        "AAA_Get_Flow_ARN",
+                        "AAA_Get_Queue_ARN",
+                        "AAA_Lex_Dialog",
+                        "AAA_Menu_Dialog",
+                        "AAA_Phone_Lookup",
+                        "AAA_Prompt_Dialog",
+                        "AAA_Queue_Logic",
+                        "AAA_Set_Voice"
+                    ]
+                },
+                "1a57eda0-bee1-4391-8fe5-8e96b1b3b301": {
+                    "position": {
+                        "x": -3580,
+                        "y": 36
+                    }
+                },
+                "e874246f-68a6-405d-bc5b-9eb3c90f7017": {
+                    "position": {
+                        "x": -2857.6,
+                        "y": 241.6
+                    }
+                },
+                "b211cff0-2f84-4463-b523-d74d4510c468": {
+                    "position": {
+                        "x": -3325.6,
+                        "y": 454.4
+                    }
+                },
+                "7b4c953f-d483-4054-bf4b-3e204355fa35": {
+                    "position": {
+                        "x": -3343.2,
+                        "y": 32.8
+                    },
+                    "dynamicParams": []
+                },
+                "1cfbac64-a4d8-41c3-9873-fc64157b9017": {
+                    "position": {
+                        "x": -3084,
+                        "y": 462.4
+                    }
+                },
+                "d4e6f168-60a3-431f-8ef3-8bc674f86937": {
+                    "position": {
+                        "x": -2187.2,
+                        "y": 226.4
+                    }
+                },
+                "6d26cd80-90a9-486a-9235-f4c0cae534a3": {
+                    "position": {
+                        "x": -2424.8,
+                        "y": 475.2
+                    }
+                },
+                "4c8d2fcf-63b8-49b1-9e16-73662f5ecae9": {
+                    "position": {
+                        "x": -2194.4,
+                        "y": 486.4
+                    }
+                },
+                "a639e837-a031-4bb5-a50d-e9b8b2ec6f31": {
+                    "position": {
+                        "x": -2191.2,
+                        "y": 24
+                    },
+                    "parameters": {
+                        "Attributes": {
+                            "dialerANI": {
+                                "useDynamic": true
+                            }
+                        }
+                    },
+                    "dynamicParams": [
+                        "dialerANI"
+                    ]
+                },
+                "ed2abe02-0167-4dfe-8e06-047b3127aa39": {
+                    "position": {
+                        "x": -3097.6,
+                        "y": 34.4
+                    },
+                    "conditionMetadata": [],
+                    "countryCodePrefix": "+1"
+                },
+                "f05b8b40-6611-451b-8fcf-a7f25f39b312": {
+                    "position": {
+                        "x": -2431.2,
+                        "y": 28.8
+                    },
+                    "conditionMetadata": [],
+                    "countryCodePrefix": "+1"
+                },
+                "d8ea7ad4-508b-4584-b154-60edfa3e85ce": {
+                    "position": {
+                        "x": -2862.4,
+                        "y": 32
+                    },
+                    "parameters": {
+                        "Attributes": {
+                            "dialedNumber": {
+                                "useDynamic": true
+                            }
+                        }
+                    },
+                    "dynamicParams": [
+                        "dialedNumber"
+                    ]
+                },
+                "3be4fd8e-5700-4455-8e8d-19c5af921c85": {
+                    "position": {
+                        "x": 864,
+                        "y": 477.6
+                    },
+                    "conditions": [],
+                    "conditionMetadata": [
+                        {
+                            "id": "8e674b95-b5fb-4de7-8cbc-4b79760bd933",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "null"
+                        },
+                        {
+                            "id": "3534337c-9384-48af-98f8-a2051a325ce3",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "$.Attributes.emptyString"
+                        }
+                    ]
+                },
+                "ff9a6c29-ab63-406b-aaba-fb94060c78f4": {
+                    "position": {
+                        "x": 1104,
+                        "y": 665.6
+                    },
+                    "parameters": {
+                        "Attributes": {
+                            "configRef": {
+                                "useDynamic": true
+                            }
+                        }
+                    },
+                    "dynamicParams": [
+                        "configRef"
+                    ]
+                },
+                "00d76c52-cad0-48d1-b6aa-c849281cf31c": {
+                    "position": {
+                        "x": 1104.8,
+                        "y": 475.2
+                    },
+                    "parameters": {
+                        "Attributes": {
+                            "configRef": {
+                                "useDynamic": true
+                            }
+                        }
+                    },
+                    "dynamicParams": [
+                        "configRef"
+                    ]
+                },
+                "e4cc7416-c872-4233-a65d-5d1ca2316fb9": {
+                    "position": {
+                        "x": 1816,
+                        "y": 708
+                    }
+                },
+                "bd6b134a-0de2-43bf-b5ae-c4c3a66ab2c1": {
+                    "position": {
+                        "x": 1356,
+                        "y": 606.4
+                    },
+                    "parameters": {
+                        "FlowModuleId": {
+                            "useDynamic": true
+                        }
+                    },
+                    "useDynamic": true
+                },
+                "6c785488-a824-4c5c-81ce-d0d41d3dd2cd": {
+                    "position": {
+                        "x": 1589.6,
+                        "y": 664.8
+                    },
+                    "parameters": {
+                        "ContactFlowId": {
+                            "useDynamic": true
+                        }
+                    },
+                    "useDynamic": true
+                },
+                "33e314d5-5d7f-4d33-b6fc-ef08a58107d3": {
+                    "position": {
+                        "x": -3436,
+                        "y": 688.8
+                    },
+                    "dynamicParams": []
+                },
+                "9e45c89a-ac5f-4c14-a1e1-ef73ad143ba9": {
+                    "position": {
+                        "x": -3701.6,
+                        "y": 681.6
+                    },
+                    "dynamicParams": []
+                },
+                "4882dfa5-8ad4-4a1d-8d20-bdf0a57174a4": {
+                    "position": {
+                        "x": -518.4,
+                        "y": 11.2
+                    },
+                    "parameters": {
+                        "Attributes": {
+                            "configRef": {
+                                "useDynamic": true
+                            }
+                        }
+                    },
+                    "dynamicParams": [
+                        "configRef"
+                    ]
+                },
+                "Get DNIS Config": {
+                    "position": {
+                        "x": -980.8,
+                        "y": 11.2
+                    },
+                    "isFriendlyName": true,
+                    "parameters": {
+                        "LambdaFunctionARN": {
+                            "useDynamic": true
+                        },
+                        "LambdaInvocationAttributes": {
+                            "indexing": {
+                                "useDynamic": true
+                            }
+                        }
+                    },
+                    "dynamicMetadata": {
+                        "typing": false,
+                        "indexing": true,
+                        "query": false
+                    },
+                    "useDynamic": true
+                },
+                "17394fe0-bf31-4351-9f12-60b985ae4f3f": {
+                    "position": {
+                        "x": -1212.8,
+                        "y": 19.2
+                    },
+                    "parameters": {
+                        "Attributes": {
+                            "dialedNumber": {
+                                "useDynamic": true
+                            }
+                        }
+                    },
+                    "dynamicParams": [
+                        "dialedNumber"
+                    ]
+                },
+                "b5a6944f-ed69-4a8c-9684-c54780af2811": {
+                    "position": {
+                        "x": -1940,
+                        "y": 20
+                    },
+                    "conditions": [],
+                    "conditionMetadata": [
+                        {
+                            "id": "bc97759d-7452-4629-859c-bba46deab4bc",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "null"
+                        },
+                        {
+                            "id": "b594a304-7b75-487c-92ca-5e13984e943f",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "$.Attributes.emptyString"
+                        }
+                    ]
+                },
+                "4009b7bd-8cfc-4164-bfed-c89f973a2f4a": {
+                    "position": {
+                        "x": -1454.4,
+                        "y": 20
+                    },
+                    "conditions": [],
+                    "conditionMetadata": [
+                        {
+                            "id": "83ffd125-4835-4883-b1e4-86b26643ae68",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "null"
+                        },
+                        {
+                            "id": "73f79aa6-de60-4019-9134-05fd13b41da1",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "$.Attributes.emptyString"
+                        }
+                    ]
+                },
+                "e07cd893-c592-42e7-9fb2-e6336ccebae4": {
+                    "position": {
+                        "x": -1701.6,
+                        "y": 20
+                    },
+                    "parameters": {
+                        "Attributes": {
+                            "dialerANI": {
+                                "useDynamic": true
+                            }
+                        }
+                    },
+                    "dynamicParams": [
+                        "dialerANI"
+                    ]
+                },
+                "is_direct_to_queue?": {
+                    "position": {
+                        "x": -60.8,
+                        "y": 5.6
+                    },
+                    "isFriendlyName": true,
+                    "conditions": [],
+                    "conditionMetadata": [
+                        {
+                            "id": "c2823a1d-92ae-482f-b349-980be8b1421a",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "true"
+                        }
+                    ]
+                },
+                "e4428889-87c3-4033-87c4-979ca76511eb": {
+                    "position": {
+                        "x": -300.8,
+                        "y": 9.6
+                    },
+                    "parameters": {
+                        "FlowModuleId": {
+                            "displayName": "AAA_Set_Voice"
+                        }
+                    },
+                    "contactFlowModuleName": "AAA_Set_Voice"
+                },
+                "c2d9e133-156d-41c3-b85b-7c34790266d9": {
+                    "position": {
+                        "x": -151.2,
+                        "y": -214.4
+                    },
+                    "dynamicParams": []
+                }
+            },
+            "Annotations": [
+                {
+                    "type": "default",
+                    "id": "e8df7588-9239-496e-b6c9-c6873382888b",
+                    "content": "TODO: \n• Blocked Phone #, source from DDB or data dip? (caleb followup)\n• ANI Lookup (SF)\n• Caleb - set call reason\n\nOrder Of Operations:\n• Blocked #?\n• Config Retrieval\n• isDirectToQueue?\n• isExternal?\n• isFlow\n• else Region = CA, Flow = ERS\n",
+                    "actionId": "",
+                    "isFolded": false,
+                    "position": {
+                        "x": -5854,
+                        "y": 754
+                    },
+                    "size": {
+                        "height": 295,
+                        "width": 300
+                    }
+                }
+            ]
+        },
+        "Actions": [
+            {
+                "Parameters": {
+                    "TextToSpeechEngine": "Neural",
+                    "TextToSpeechStyle": "None",
+                    "TextToSpeechVoice": "Stephen"
+                },
+                "Identifier": "b7474de6-56ed-4804-b672-0ca89781d4cb",
+                "Type": "UpdateContactTextToSpeechVoice",
+                "Transitions": {
+                    "NextAction": "d5817bba-8dbc-470d-bde5-fb384b7371b6"
+                }
+            },
+            {
+                "Parameters": {
+                    "LanguageCode": "en-US"
+                },
+                "Identifier": "d5817bba-8dbc-470d-bde5-fb384b7371b6",
+                "Type": "UpdateContactData",
+                "Transitions": {
+                    "NextAction": "1a57eda0-bee1-4391-8fe5-8e96b1b3b301",
+                    "Errors": [
+                        {
+                            "NextAction": "1a57eda0-bee1-4391-8fe5-8e96b1b3b301",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {},
+                "Identifier": "1ee358ef-d19e-4bdb-b5d9-33d2146e8779",
+                "Type": "DisconnectParticipant",
+                "Transitions": {}
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "region": "CA",
+                        "greeting_prompt": "Thanks for calling AAA"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "2c26819d-53ad-45e7-aeb8-9dd2d54f35a6",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "8668863a-3d82-4a7c-8cb9-f820afff9290",
+                    "Errors": [
+                        {
+                            "NextAction": "8668863a-3d82-4a7c-8cb9-f820afff9290",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "ComparisonValue": "$.Attributes.greeting_prompt"
+                },
+                "Identifier": "8668863a-3d82-4a7c-8cb9-f820afff9290",
+                "Type": "Compare",
+                "Transitions": {
+                    "NextAction": "5d60166a-0341-4d1f-951c-547594d69e19",
+                    "Conditions": [
+                        {
+                            "NextAction": "3be4fd8e-5700-4455-8e8d-19c5af921c85",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "null"
+                                ]
+                            }
+                        },
+                        {
+                            "NextAction": "3be4fd8e-5700-4455-8e8d-19c5af921c85",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "$.Attributes.emptyString"
+                                ]
+                            }
+                        }
+                    ],
+                    "Errors": [
+                        {
+                            "NextAction": "5d60166a-0341-4d1f-951c-547594d69e19",
+                            "ErrorType": "NoMatchingCondition"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "SSML": "$.Attributes.greeting_prompt"
+                },
+                "Identifier": "5d60166a-0341-4d1f-951c-547594d69e19",
+                "Type": "MessageParticipant",
+                "Transitions": {
+                    "NextAction": "3be4fd8e-5700-4455-8e8d-19c5af921c85",
+                    "Errors": [
+                        {
+                            "NextAction": "3be4fd8e-5700-4455-8e8d-19c5af921c85",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {},
+                "Identifier": "ed298cb4-dc5d-4547-81d3-aac742fd5f1c",
+                "Type": "TransferContactToQueue",
+                "Transitions": {
+                    "NextAction": "1ee358ef-d19e-4bdb-b5d9-33d2146e8779",
+                    "Errors": [
+                        {
+                            "NextAction": "1ee358ef-d19e-4bdb-b5d9-33d2146e8779",
+                            "ErrorType": "QueueAtCapacity"
+                        },
+                        {
+                            "NextAction": "1ee358ef-d19e-4bdb-b5d9-33d2146e8779",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "FlowModuleId": "arn:aws:connect:us-west-2:162798700688:instance/2035f76c-ec9e-4819-8edc-a8b4df501747/flow-module/ef677978-f230-4d24-a649-723cf0669cbb"
+                },
+                "Identifier": "e47e00bc-5a9b-4def-a1d8-8545925b15a6",
+                "Type": "InvokeFlowModule",
+                "Transitions": {
+                    "NextAction": "Set queue",
+                    "Errors": [
+                        {
+                            "NextAction": "Set queue",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "configRef": "Basic Queue"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "fe202311-acda-43ca-9304-7039d8511fe9",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "e47e00bc-5a9b-4def-a1d8-8545925b15a6",
+                    "Errors": [
+                        {
+                            "NextAction": "e47e00bc-5a9b-4def-a1d8-8545925b15a6",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "QueueId": "$.Attributes.arn"
+                },
+                "Identifier": "Set queue",
+                "Type": "UpdateContactTargetQueue",
+                "Transitions": {
+                    "NextAction": "ed298cb4-dc5d-4547-81d3-aac742fd5f1c",
+                    "Errors": [
+                        {
+                            "NextAction": "ed298cb4-dc5d-4547-81d3-aac742fd5f1c",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "ComparisonValue": "$.Attributes.arn"
+                },
+                "Identifier": "01b55ad9-746f-4d57-8f9f-be6b2b9632fb",
+                "Type": "Compare",
+                "Transitions": {
+                    "NextAction": "Set queue",
+                    "Conditions": [
+                        {
+                            "NextAction": "fe202311-acda-43ca-9304-7039d8511fe9",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "null"
+                                ]
+                            }
+                        },
+                        {
+                            "NextAction": "fe202311-acda-43ca-9304-7039d8511fe9",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "$.Attributes.emptyString"
+                                ]
+                            }
+                        }
+                    ],
+                    "Errors": [
+                        {
+                            "NextAction": "Set queue",
+                            "ErrorType": "NoMatchingCondition"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "ThirdPartyPhoneNumber": "$.Attributes.transfer_phone_number",
+                    "ThirdPartyConnectionTimeLimitSeconds": "30",
+                    "ContinueFlowExecution": "False"
+                },
+                "Identifier": "Set Transfer Phone",
+                "Type": "TransferParticipantToThirdParty",
+                "Transitions": {
+                    "NextAction": "8668863a-3d82-4a7c-8cb9-f820afff9290",
+                    "Errors": [
+                        {
+                            "NextAction": "8668863a-3d82-4a7c-8cb9-f820afff9290",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "ComparisonValue": "$.Attributes.is_flow"
+                },
+                "Identifier": "is_flow",
+                "Type": "Compare",
+                "Transitions": {
+                    "NextAction": "2c26819d-53ad-45e7-aeb8-9dd2d54f35a6",
+                    "Conditions": [
+                        {
+                            "NextAction": "8668863a-3d82-4a7c-8cb9-f820afff9290",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "true"
+                                ]
+                            }
+                        }
+                    ],
+                    "Errors": [
+                        {
+                            "NextAction": "2c26819d-53ad-45e7-aeb8-9dd2d54f35a6",
+                            "ErrorType": "NoMatchingCondition"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "FlowModuleId": "arn:aws:connect:us-west-2:162798700688:instance/2035f76c-ec9e-4819-8edc-a8b4df501747/flow-module/ef677978-f230-4d24-a649-723cf0669cbb"
+                },
+                "Identifier": "40f7c1f8-72be-495d-a44f-17936d5a4d03",
+                "Type": "InvokeFlowModule",
+                "Transitions": {
+                    "NextAction": "01b55ad9-746f-4d57-8f9f-be6b2b9632fb",
+                    "Errors": [
+                        {
+                            "NextAction": "01b55ad9-746f-4d57-8f9f-be6b2b9632fb",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "ComparisonValue": "$.Attributes.is_transfer"
+                },
+                "Identifier": "is_transfer",
+                "Type": "Compare",
+                "Transitions": {
+                    "NextAction": "is_flow",
+                    "Conditions": [
+                        {
+                            "NextAction": "Set Transfer Phone",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "true"
+                                ]
+                            }
+                        }
+                    ],
+                    "Errors": [
+                        {
+                            "NextAction": "is_flow",
+                            "ErrorType": "NoMatchingCondition"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "LambdaFunctionARN": "arn:aws:lambda:us-west-2:162798700688:function:aaamwgscvdevw2-InvokeTelephonyIntegrationApiFunction:active",
+                    "InvocationTimeLimitSeconds": "8",
+                    "LambdaInvocationAttributes": {
+                        "methodName": "createVoiceCall"
+                    },
+                    "ResponseValidation": {
+                        "ResponseType": "STRING_MAP"
+                    }
+                },
+                "Identifier": "Create VCR",
+                "Type": "InvokeLambdaFunction",
+                "Transitions": {
+                    "NextAction": "Store VCR ID",
+                    "Errors": [
+                        {
+                            "NextAction": "Store VCR ID",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "voiceCallId": "$.External.voiceCallId"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "Store VCR ID",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "Get Lambda ARN's",
+                    "Errors": [
+                        {
+                            "NextAction": "Get Lambda ARN's",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "FlowLoggingBehavior": "Enabled"
+                },
+                "Identifier": "1b40d5d7-12d9-4891-8de1-c70ea32f9582",
+                "Type": "UpdateFlowLoggingBehavior",
+                "Transitions": {
+                    "NextAction": "Create VCR"
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "configRef": "$.Attributes.queue_name"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "30a3d93b-7073-4360-8e71-e483951d38dd",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "40f7c1f8-72be-495d-a44f-17936d5a4d03",
+                    "Errors": [
+                        {
+                            "NextAction": "40f7c1f8-72be-495d-a44f-17936d5a4d03",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "ComparisonValue": "$.Attributes.greeting_prompt"
+                },
+                "Identifier": "c608902e-48b5-4281-944d-eb6b6600a7cb",
+                "Type": "Compare",
+                "Transitions": {
+                    "NextAction": "b7cbd304-1e14-480c-8382-b55b701b47de",
+                    "Conditions": [
+                        {
+                            "NextAction": "30a3d93b-7073-4360-8e71-e483951d38dd",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "null"
+                                ]
+                            }
+                        },
+                        {
+                            "NextAction": "30a3d93b-7073-4360-8e71-e483951d38dd",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "$.Attributes.emptyString"
+                                ]
+                            }
+                        }
+                    ],
+                    "Errors": [
+                        {
+                            "NextAction": "b7cbd304-1e14-480c-8382-b55b701b47de",
+                            "ErrorType": "NoMatchingCondition"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "SSML": "$.Attributes.greeting_prompt"
+                },
+                "Identifier": "b7cbd304-1e14-480c-8382-b55b701b47de",
+                "Type": "MessageParticipant",
+                "Transitions": {
+                    "NextAction": "30a3d93b-7073-4360-8e71-e483951d38dd",
+                    "Errors": [
+                        {
+                            "NextAction": "30a3d93b-7073-4360-8e71-e483951d38dd",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "fallback": "$.External.fallback",
+                        "greeting_prompt": "$.External.greeting_prompt",
+                        "region": "$.External.region",
+                        "is_flow": "$.External.is_flow",
+                        "flow_entry": "$.External.flow_entry",
+                        "is_direct_to_queue": "$.External.is_direct_to_queue",
+                        "queue_name": "$.External.queue_name",
+                        "is_transfer": "$.External.is_transfer",
+                        "transfer_phone_number": "$.External.transfer_phone_number",
+                        "premiere": "$.External.premiere",
+                        "call_reason": "$.External.call_reason",
+                        "is_member": "$.External.is_member",
+                        "locale": "$.External.locale"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "Save DNIS Config",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "4882dfa5-8ad4-4a1d-8d20-bdf0a57174a4",
+                    "Errors": [
+                        {
+                            "NextAction": "4882dfa5-8ad4-4a1d-8d20-bdf0a57174a4",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "LambdaFunctionARN": "arn:aws:lambda:us-west-2:162798700688:function:aaa_dev_us-west-2_config_retrieval",
+                    "InvocationTimeLimitSeconds": "3",
+                    "LambdaInvocationAttributes": {
+                        "typing": "arn",
+                        "indexing": "arn#lambda",
+                        "query": "begins"
+                    },
+                    "ResponseValidation": {
+                        "ResponseType": "JSON"
+                    }
+                },
+                "Identifier": "Get Lambda ARN's",
+                "Type": "InvokeLambdaFunction",
+                "Transitions": {
+                    "NextAction": "Store Lambda Arn's",
+                    "Errors": [
+                        {
+                            "NextAction": "Store Lambda Arn's",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "LambdaFunctionARN": "$.Attributes.lambdaConfigRetrieval",
+                    "InvocationTimeLimitSeconds": "3",
+                    "LambdaInvocationAttributes": {
+                        "typing": "arn",
+                        "indexing": "arn#lex",
+                        "query": "begins"
+                    },
+                    "ResponseValidation": {
+                        "ResponseType": "JSON"
+                    }
+                },
+                "Identifier": "Get Lex ARN's",
+                "Type": "InvokeLambdaFunction",
+                "Transitions": {
+                    "NextAction": "Store Lex Arn's",
+                    "Errors": [
+                        {
+                            "NextAction": "Store Lex Arn's",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "lambdaConfigRetrieval": "$.External.config_retrieval.arn",
+                        "lambdaConnectSyncUtil": "$.External.connect_sync_util.arn",
+                        "lambdaPinpointValidate": "$.External.pinpoint_validate.arn",
+                        "lambdaSfUtil": "$.External.sf_util.arn"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "Store Lambda Arn's",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "Get Lex ARN's",
+                    "Errors": [
+                        {
+                            "NextAction": "Get Lex ARN's",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "lexVerbiage": "arn:aws:lex:us-west-2:162798700688:bot-alias/KJYS5D2C6D/FZEPPDSSOV"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "Store Lex Arn's",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "Get Module ARN's",
+                    "Errors": [
+                        {
+                            "NextAction": "Get Module ARN's",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "LambdaFunctionARN": "$.Attributes.lambdaConfigRetrieval",
+                    "InvocationTimeLimitSeconds": "3",
+                    "LambdaInvocationAttributes": {
+                        "typing": "arn",
+                        "indexing": "arn#flowmodule",
+                        "query": "begins"
+                    },
+                    "ResponseValidation": {
+                        "ResponseType": "JSON"
+                    }
+                },
+                "Identifier": "Get Module ARN's",
+                "Type": "InvokeLambdaFunction",
+                "Transitions": {
+                    "NextAction": "Store Module Arn's",
+                    "Errors": [
+                        {
+                            "NextAction": "Store Module Arn's",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "AAA_Flow_Attributes": "$.External.aaa_flow_attributes.arn",
+                        "AAA_Get_Flow_ARN": "$.External.aaa_get_flow_arn.arn",
+                        "AAA_Get_Queue_ARN": "$.External.aaa_get_queue_arn.arn",
+                        "AAA_Lex_Dialog": "$.External.aaa_lex_dialog.arn",
+                        "AAA_Menu_Dialog": "$.External.aaa_menu_dialog.arn",
+                        "AAA_Phone_Lookup": "$.External.aaa_phone_lookup.arn",
+                        "AAA_Prompt_Dialog": "$.External.aaa_prompt_dialog.arn",
+                        "AAA_Queue_Logic": "$.External.aaa_queue_logic.arn",
+                        "AAA_Set_Voice": "$.External.aaa_set_voice.arn"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "Store Module Arn's",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "b7474de6-56ed-4804-b672-0ca89781d4cb",
+                    "Errors": [
+                        {
+                            "NextAction": "b7474de6-56ed-4804-b672-0ca89781d4cb",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "SSML": "<speak>AAA Test Line</speak>"
+                },
+                "Identifier": "1a57eda0-bee1-4391-8fe5-8e96b1b3b301",
+                "Type": "MessageParticipant",
+                "Transitions": {
+                    "NextAction": "7b4c953f-d483-4054-bf4b-3e204355fa35",
+                    "Errors": [
+                        {
+                            "NextAction": "7b4c953f-d483-4054-bf4b-3e204355fa35",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "SSML": "<speak>Dialed as number was invalid format, let's try that again</speak>"
+                },
+                "Identifier": "e874246f-68a6-405d-bc5b-9eb3c90f7017",
+                "Type": "MessageParticipant",
+                "Transitions": {
+                    "NextAction": "b211cff0-2f84-4463-b523-d74d4510c468",
+                    "Errors": [
+                        {
+                            "NextAction": "b211cff0-2f84-4463-b523-d74d4510c468",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "LoopCount": "3"
+                },
+                "Identifier": "b211cff0-2f84-4463-b523-d74d4510c468",
+                "Type": "Loop",
+                "Transitions": {
+                    "NextAction": "1cfbac64-a4d8-41c3-9873-fc64157b9017",
+                    "Conditions": [
+                        {
+                            "NextAction": "ed2abe02-0167-4dfe-8e06-047b3127aa39",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "ContinueLooping"
+                                ]
+                            }
+                        },
+                        {
+                            "NextAction": "1cfbac64-a4d8-41c3-9873-fc64157b9017",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "DoneLooping"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "isSpoofed": "true"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "7b4c953f-d483-4054-bf4b-3e204355fa35",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "ed2abe02-0167-4dfe-8e06-047b3127aa39",
+                    "Errors": [
+                        {
+                            "NextAction": "ed2abe02-0167-4dfe-8e06-047b3127aa39",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "SSML": "<speak>No dialed as number was set</speak>"
+                },
+                "Identifier": "1cfbac64-a4d8-41c3-9873-fc64157b9017",
+                "Type": "MessageParticipant",
+                "Transitions": {
+                    "NextAction": "f05b8b40-6611-451b-8fcf-a7f25f39b312",
+                    "Errors": [
+                        {
+                            "NextAction": "f05b8b40-6611-451b-8fcf-a7f25f39b312",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "SSML": "<speak>Annie number was invalid format, let's try that again</speak>"
+                },
+                "Identifier": "d4e6f168-60a3-431f-8ef3-8bc674f86937",
+                "Type": "MessageParticipant",
+                "Transitions": {
+                    "NextAction": "6d26cd80-90a9-486a-9235-f4c0cae534a3",
+                    "Errors": [
+                        {
+                            "NextAction": "6d26cd80-90a9-486a-9235-f4c0cae534a3",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "LoopCount": "2"
+                },
+                "Identifier": "6d26cd80-90a9-486a-9235-f4c0cae534a3",
+                "Type": "Loop",
+                "Transitions": {
+                    "NextAction": "4c8d2fcf-63b8-49b1-9e16-73662f5ecae9",
+                    "Conditions": [
+                        {
+                            "NextAction": "f05b8b40-6611-451b-8fcf-a7f25f39b312",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "ContinueLooping"
+                                ]
+                            }
+                        },
+                        {
+                            "NextAction": "4c8d2fcf-63b8-49b1-9e16-73662f5ecae9",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "DoneLooping"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "SSML": "<speak>No Annie number was set</speak>"
+                },
+                "Identifier": "4c8d2fcf-63b8-49b1-9e16-73662f5ecae9",
+                "Type": "MessageParticipant",
+                "Transitions": {
+                    "NextAction": "b5a6944f-ed69-4a8c-9684-c54780af2811",
+                    "Errors": [
+                        {
+                            "NextAction": "b5a6944f-ed69-4a8c-9684-c54780af2811",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "dialerANI": "$.StoredCustomerInput"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "a639e837-a031-4bb5-a50d-e9b8b2ec6f31",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "b5a6944f-ed69-4a8c-9684-c54780af2811",
+                    "Errors": [
+                        {
+                            "NextAction": "b5a6944f-ed69-4a8c-9684-c54780af2811",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "StoreInput": "True",
+                    "InputTimeLimitSeconds": "8",
+                    "SSML": "<speak>Enter dialed number.</speak>",
+                    "InputValidation": {
+                        "PhoneNumberValidation": {
+                            "NumberFormat": "E164"
+                        }
+                    }
+                },
+                "Identifier": "ed2abe02-0167-4dfe-8e06-047b3127aa39",
+                "Type": "GetParticipantInput",
+                "Transitions": {
+                    "NextAction": "d8ea7ad4-508b-4584-b154-60edfa3e85ce",
+                    "Errors": [
+                        {
+                            "NextAction": "e874246f-68a6-405d-bc5b-9eb3c90f7017",
+                            "ErrorType": "NoMatchingError"
+                        },
+                        {
+                            "NextAction": "e874246f-68a6-405d-bc5b-9eb3c90f7017",
+                            "ErrorType": "InvalidPhoneNumber"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "StoreInput": "True",
+                    "InputTimeLimitSeconds": "8",
+                    "SSML": "<speak>Enter Annie</speak>",
+                    "InputValidation": {
+                        "PhoneNumberValidation": {
+                            "NumberFormat": "E164"
+                        }
+                    }
+                },
+                "Identifier": "f05b8b40-6611-451b-8fcf-a7f25f39b312",
+                "Type": "GetParticipantInput",
+                "Transitions": {
+                    "NextAction": "a639e837-a031-4bb5-a50d-e9b8b2ec6f31",
+                    "Errors": [
+                        {
+                            "NextAction": "d4e6f168-60a3-431f-8ef3-8bc674f86937",
+                            "ErrorType": "NoMatchingError"
+                        },
+                        {
+                            "NextAction": "d4e6f168-60a3-431f-8ef3-8bc674f86937",
+                            "ErrorType": "InvalidPhoneNumber"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "dialedNumber": "$.StoredCustomerInput"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "d8ea7ad4-508b-4584-b154-60edfa3e85ce",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "f05b8b40-6611-451b-8fcf-a7f25f39b312",
+                    "Errors": [
+                        {
+                            "NextAction": "f05b8b40-6611-451b-8fcf-a7f25f39b312",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "ComparisonValue": "$.Attributes.flow_entry"
+                },
+                "Identifier": "3be4fd8e-5700-4455-8e8d-19c5af921c85",
+                "Type": "Compare",
+                "Transitions": {
+                    "NextAction": "ff9a6c29-ab63-406b-aaba-fb94060c78f4",
+                    "Conditions": [
+                        {
+                            "NextAction": "00d76c52-cad0-48d1-b6aa-c849281cf31c",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "null"
+                                ]
+                            }
+                        },
+                        {
+                            "NextAction": "00d76c52-cad0-48d1-b6aa-c849281cf31c",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "$.Attributes.emptyString"
+                                ]
+                            }
+                        }
+                    ],
+                    "Errors": [
+                        {
+                            "NextAction": "ff9a6c29-ab63-406b-aaba-fb94060c78f4",
+                            "ErrorType": "NoMatchingCondition"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "configRef": "$.Attributes.flow_entry"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "ff9a6c29-ab63-406b-aaba-fb94060c78f4",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "bd6b134a-0de2-43bf-b5ae-c4c3a66ab2c1",
+                    "Errors": [
+                        {
+                            "NextAction": "bd6b134a-0de2-43bf-b5ae-c4c3a66ab2c1",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "configRef": "$.Attributes.AAA_0200_ERS"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "00d76c52-cad0-48d1-b6aa-c849281cf31c",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "bd6b134a-0de2-43bf-b5ae-c4c3a66ab2c1",
+                    "Errors": [
+                        {
+                            "NextAction": "bd6b134a-0de2-43bf-b5ae-c4c3a66ab2c1",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {},
+                "Identifier": "e4cc7416-c872-4233-a65d-5d1ca2316fb9",
+                "Type": "DisconnectParticipant",
+                "Transitions": {}
+            },
+            {
+                "Parameters": {
+                    "FlowModuleId": "$.Attributes.AAA_Get_Flow_ARN"
+                },
+                "Identifier": "bd6b134a-0de2-43bf-b5ae-c4c3a66ab2c1",
+                "Type": "InvokeFlowModule",
+                "Transitions": {
+                    "NextAction": "6c785488-a824-4c5c-81ce-d0d41d3dd2cd",
+                    "Errors": [
+                        {
+                            "NextAction": "6c785488-a824-4c5c-81ce-d0d41d3dd2cd",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "ContactFlowId": "$.Attributes.arn"
+                },
+                "Identifier": "6c785488-a824-4c5c-81ce-d0d41d3dd2cd",
+                "Type": "TransferToFlow",
+                "Transitions": {
+                    "NextAction": "e4cc7416-c872-4233-a65d-5d1ca2316fb9",
+                    "Errors": [
+                        {
+                            "NextAction": "e4cc7416-c872-4233-a65d-5d1ca2316fb9",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "dialedNumber": "Test Number"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "33e314d5-5d7f-4d33-b6fc-ef08a58107d3",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "Get DNIS Config",
+                    "Errors": [
+                        {
+                            "NextAction": "Get DNIS Config",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "dialerAni": "Test Number"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "9e45c89a-ac5f-4c14-a1e1-ef73ad143ba9",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "33e314d5-5d7f-4d33-b6fc-ef08a58107d3",
+                    "Errors": [
+                        {
+                            "NextAction": "33e314d5-5d7f-4d33-b6fc-ef08a58107d3",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "configRef": "$.Attributes.locale"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "4882dfa5-8ad4-4a1d-8d20-bdf0a57174a4",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "e4428889-87c3-4033-87c4-979ca76511eb",
+                    "Errors": [
+                        {
+                            "NextAction": "e4428889-87c3-4033-87c4-979ca76511eb",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "LambdaFunctionARN": "$.Attributes.lambdaConfigRetrieval",
+                    "InvocationTimeLimitSeconds": "3",
+                    "LambdaInvocationAttributes": {
+                        "typing": "dnis",
+                        "indexing": "$.Attributes.dialedNumber",
+                        "query": "equals"
+                    },
+                    "ResponseValidation": {
+                        "ResponseType": "JSON"
+                    }
+                },
+                "Identifier": "Get DNIS Config",
+                "Type": "InvokeLambdaFunction",
+                "Transitions": {
+                    "NextAction": "Save DNIS Config",
+                    "Errors": [
+                        {
+                            "NextAction": "Save DNIS Config",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "dialedNumber": "$.SystemEndpoint.Address"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "17394fe0-bf31-4351-9f12-60b985ae4f3f",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "Get DNIS Config",
+                    "Errors": [
+                        {
+                            "NextAction": "Get DNIS Config",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "ComparisonValue": "$.Attributes.dialerANI"
+                },
+                "Identifier": "b5a6944f-ed69-4a8c-9684-c54780af2811",
+                "Type": "Compare",
+                "Transitions": {
+                    "NextAction": "4009b7bd-8cfc-4164-bfed-c89f973a2f4a",
+                    "Conditions": [
+                        {
+                            "NextAction": "e07cd893-c592-42e7-9fb2-e6336ccebae4",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "null"
+                                ]
+                            }
+                        },
+                        {
+                            "NextAction": "e07cd893-c592-42e7-9fb2-e6336ccebae4",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "$.Attributes.emptyString"
+                                ]
+                            }
+                        }
+                    ],
+                    "Errors": [
+                        {
+                            "NextAction": "4009b7bd-8cfc-4164-bfed-c89f973a2f4a",
+                            "ErrorType": "NoMatchingCondition"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "ComparisonValue": "$.Attributes.dialedNumber"
+                },
+                "Identifier": "4009b7bd-8cfc-4164-bfed-c89f973a2f4a",
+                "Type": "Compare",
+                "Transitions": {
+                    "NextAction": "Get DNIS Config",
+                    "Conditions": [
+                        {
+                            "NextAction": "17394fe0-bf31-4351-9f12-60b985ae4f3f",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "null"
+                                ]
+                            }
+                        },
+                        {
+                            "NextAction": "17394fe0-bf31-4351-9f12-60b985ae4f3f",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "$.Attributes.emptyString"
+                                ]
+                            }
+                        }
+                    ],
+                    "Errors": [
+                        {
+                            "NextAction": "Get DNIS Config",
+                            "ErrorType": "NoMatchingCondition"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "dialerANI": "$.CustomerEndpoint.Address"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "e07cd893-c592-42e7-9fb2-e6336ccebae4",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "4009b7bd-8cfc-4164-bfed-c89f973a2f4a",
+                    "Errors": [
+                        {
+                            "NextAction": "4009b7bd-8cfc-4164-bfed-c89f973a2f4a",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "ComparisonValue": "$.Attributes.is_direct_to_queue"
+                },
+                "Identifier": "is_direct_to_queue?",
+                "Type": "Compare",
+                "Transitions": {
+                    "NextAction": "is_transfer",
+                    "Conditions": [
+                        {
+                            "NextAction": "c608902e-48b5-4281-944d-eb6b6600a7cb",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "true"
+                                ]
+                            }
+                        }
+                    ],
+                    "Errors": [
+                        {
+                            "NextAction": "is_transfer",
+                            "ErrorType": "NoMatchingCondition"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "FlowModuleId": "983fd9d0-f434-4cee-9763-346e885e3366"
+                },
+                "Identifier": "e4428889-87c3-4033-87c4-979ca76511eb",
+                "Type": "InvokeFlowModule",
+                "Transitions": {
+                    "NextAction": "c2d9e133-156d-41c3-b85b-7c34790266d9",
+                    "Errors": [
+                        {
+                            "NextAction": "c2d9e133-156d-41c3-b85b-7c34790266d9",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "IVR_Trail": "ANI:$.CustomerEndpoint.Address,DNIS:$.SystemEndpoint.Address,SpoofANI:$.Attributes.dialerANI,SpoofDNIS:$.Attributes.dialedNumber",
+                        "IVR_Termination": "ANI:$.CustomerEndpoint.Address,DNIS:$.SystemEndpoint.Address,SpoofANI:$.Attributes.dialerANI,SpoofDNIS:$.Attributes.dialedNumber"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "c2d9e133-156d-41c3-b85b-7c34790266d9",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "is_direct_to_queue?",
+                    "Errors": [
+                        {
+                            "NextAction": "is_direct_to_queue?",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "contactFlowLifeCycleStatus": "ACTIVE",
+    "contactFlowStatus": "published",
+    "contactFlowType": "contactFlow",
+    "description": "Calls Enter Here",
+    "isDefault": false,
+    "lastUpdatedDate": 1695743077,
+    "name": "AAA_0100_Spoof_Entry",
+    "organization": "arn:aws:connect:us-west-2:162798700688:instance/2035f76c-ec9e-4819-8edc-a8b4df501747",
+    "organizationArn": "arn:aws:connect:us-west-2:162798700688:instance/2035f76c-ec9e-4819-8edc-a8b4df501747",
+    "organizationResourceId": "2035f76c-ec9e-4819-8edc-a8b4df501747",
+    "resourceArn": "arn:aws:connect:us-west-2:162798700688:instance/2035f76c-ec9e-4819-8edc-a8b4df501747/contact-flow/7855ed07-8756-42a7-8e21-92b8c0224653",
+    "resourceId": "7855ed07-8756-42a7-8e21-92b8c0224653"
+}

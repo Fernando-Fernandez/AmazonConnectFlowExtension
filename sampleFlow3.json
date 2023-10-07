@@ -1,0 +1,184 @@
+{
+    "arn": "arn:aws:connect:us-west-2:162798700688:instance/2035f76c-ec9e-4819-8edc-a8b4df501747/contact-flow/6962ef7e-93a3-4a9e-91f9-18994427c4a0",
+    "contactFlowContent": {
+        "Version": "2019-10-30",
+        "StartAction": "5e641eb0-0e27-4f78-9e3e-5d8cd35a4ac5",
+        "Metadata": {
+            "entryPointPosition": {
+                "x": -871.2,
+                "y": 123.2
+            },
+            "ActionMetadata": {
+                "d5d82a97-0a9a-40f1-9dde-d26f56db7ff2": {
+                    "position": {
+                        "x": 1068,
+                        "y": 97.6
+                    }
+                },
+                "f5c21661-329c-4d34-afe6-143703a7a34f": {
+                    "position": {
+                        "x": 868.8,
+                        "y": 256.8
+                    }
+                },
+                "610ed3fd-460f-491c-b250-a686105af077": {
+                    "position": {
+                        "x": 752,
+                        "y": 45.6
+                    }
+                },
+                "fbd18a94-5270-48b5-b0ef-9923fcb5c8f3": {
+                    "position": {
+                        "x": 540.8,
+                        "y": 66.4
+                    }
+                },
+                "ea49dc11-0478-4508-b018-5703eda402dd": {
+                    "position": {
+                        "x": 323.2,
+                        "y": 92
+                    },
+                    "parameters": {
+                        "AgentId": {
+                            "useDynamic": true
+                        }
+                    },
+                    "useDynamic": true
+                },
+                "5e641eb0-0e27-4f78-9e3e-5d8cd35a4ac5": {
+                    "position": {
+                        "x": -516.8,
+                        "y": 163.2
+                    }
+                },
+                "bda521f2-b5c6-4d14-a364-f975fff9fac5": {
+                    "position": {
+                        "x": -207.2,
+                        "y": 184
+                    }
+                }
+            },
+            "Annotations": []
+        },
+        "Actions": [
+            {
+                "Parameters": {},
+                "Identifier": "d5d82a97-0a9a-40f1-9dde-d26f56db7ff2",
+                "Type": "DisconnectParticipant",
+                "Transitions": {}
+            },
+            {
+                "Parameters": {
+                    "Text": "Failed to transfer."
+                },
+                "Identifier": "f5c21661-329c-4d34-afe6-143703a7a34f",
+                "Type": "MessageParticipant",
+                "Transitions": {
+                    "NextAction": "d5d82a97-0a9a-40f1-9dde-d26f56db7ff2"
+                }
+            },
+            {
+                "Parameters": {},
+                "Identifier": "610ed3fd-460f-491c-b250-a686105af077",
+                "Type": "TransferContactToQueue",
+                "Transitions": {
+                    "NextAction": "f5c21661-329c-4d34-afe6-143703a7a34f",
+                    "Errors": [
+                        {
+                            "NextAction": "f5c21661-329c-4d34-afe6-143703a7a34f",
+                            "ErrorType": "QueueAtCapacity"
+                        },
+                        {
+                            "NextAction": "f5c21661-329c-4d34-afe6-143703a7a34f",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "QueuePriority": "1"
+                },
+                "Identifier": "fbd18a94-5270-48b5-b0ef-9923fcb5c8f3",
+                "Type": "UpdateContactRoutingBehavior",
+                "Transitions": {
+                    "NextAction": "610ed3fd-460f-491c-b250-a686105af077"
+                }
+            },
+            {
+                "Parameters": {
+                    "AgentId": "$.Agent.ARN"
+                },
+                "Identifier": "ea49dc11-0478-4508-b018-5703eda402dd",
+                "Type": "UpdateContactTargetQueue",
+                "Transitions": {
+                    "NextAction": "fbd18a94-5270-48b5-b0ef-9923fcb5c8f3",
+                    "Errors": [
+                        {
+                            "NextAction": "f5c21661-329c-4d34-afe6-143703a7a34f",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Text": "Parking call for agent $.Agent.UserName"
+                },
+                "Identifier": "5e641eb0-0e27-4f78-9e3e-5d8cd35a4ac5",
+                "Type": "MessageParticipant",
+                "Transitions": {
+                    "NextAction": "bda521f2-b5c6-4d14-a364-f975fff9fac5",
+                    "Errors": [
+                        {
+                            "NextAction": "bda521f2-b5c6-4d14-a364-f975fff9fac5",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "LoopCount": "2"
+                },
+                "Identifier": "bda521f2-b5c6-4d14-a364-f975fff9fac5",
+                "Type": "Loop",
+                "Transitions": {
+                    "NextAction": "ea49dc11-0478-4508-b018-5703eda402dd",
+                    "Conditions": [
+                        {
+                            "NextAction": "ea49dc11-0478-4508-b018-5703eda402dd",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "ContinueLooping"
+                                ]
+                            }
+                        },
+                        {
+                            "NextAction": "ea49dc11-0478-4508-b018-5703eda402dd",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "DoneLooping"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "contactFlowLifeCycleStatus": "ACTIVE",
+    "contactFlowStatus": "published",
+    "contactFlowType": "agentTransfer",
+    "description": "Park call at head of agent queue. Delay parking to allow next call to arrive.",
+    "isDefault": false,
+    "lastUpdatedDate": 1694206713,
+    "name": "AAA-DID Park Call with Delay",
+    "organization": "arn:aws:connect:us-west-2:162798700688:instance/2035f76c-ec9e-4819-8edc-a8b4df501747",
+    "organizationArn": "arn:aws:connect:us-west-2:162798700688:instance/2035f76c-ec9e-4819-8edc-a8b4df501747",
+    "organizationResourceId": "2035f76c-ec9e-4819-8edc-a8b4df501747",
+    "resourceArn": "arn:aws:connect:us-west-2:162798700688:instance/2035f76c-ec9e-4819-8edc-a8b4df501747/contact-flow/6962ef7e-93a3-4a9e-91f9-18994427c4a0",
+    "resourceId": "6962ef7e-93a3-4a9e-91f9-18994427c4a0"
+}

@@ -18,15 +18,19 @@
             overflow: auto; 
             border: 1px solid lightgray;
         }
+        BODY {
+            background-color: white;
+        }
     </style>
 </head>
 <body>
     <div>
-        <button onclick="zoomIn()" >Zoom In</button>
-        <button onclick="zoomOut()" >Zoom Out</button>
-        <!-- <button onclick="copy()" >Copy</button> -->
-        <button onclick="printSvg()" >Print</button>
-        <button onclick="save()" >Save</button>
+        <button id="zoomIn" >Zoom In</button>
+        <button id="zoomOut" >Zoom Out</button>
+        <!-- <button id="copy" onclick="copy()" >Copy</button> -->
+        <button id="printSvg" >Print</button>
+        <button id="save" >Save</button>
+        <input type='file' accept='text/json' onchange='openFile(event)'>
     </div>
     <div id="flow" >
     </div>

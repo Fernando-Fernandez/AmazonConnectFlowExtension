@@ -1,319 +1,495 @@
+// set default dimensions
+const SPACING = 1.20;
+const MAX_WIDTH = 220;
+const FONT_SIZE_HORIZONTAL = 6;
+const WORD_WRAP_LIMIT = Number( MAX_WIDTH / FONT_SIZE_HORIZONTAL ) - 1;
+const FONT_SIZE_VERTICAL = 17;
+const SVG_NAMESPACE_URI = "http://www.w3.org/2000/svg";
+const HEADER_HEIGHT = 25;
+const ACTION_TYPE_MAP = new Map( [
+    [ 'MessageParticipantIteratively', 'Loop Prompt' ],
+    [ 'GetParticipantInput', 'Get Customer Input' ],
+    [ 'UpdateContactCallbackNumber', 'Set Callback Number' ],
+    [ 'CreateCallbackContact', 'Set Callback Number' ],
+    [ 'MessageParticipant', 'Play' ],
+    [ 'DisconnectParticipant', 'Disconnect' ],
+    [ 'EndFlowExecution', 'END FLOW' ],
+    [ 'Compare', 'Check contact attributes' ],
+    [ 'InvokeLambdaFunction', 'Invoke AWS Lambda' ],
+    [ 'TransferToFlow', 'Transfer to Flow' ],
+    [ 'UpdateContactAttributes', 'Set contact attributes' ],
+    [ 'UpdateContactTargetQueue', 'Set working queue' ],
+    [ 'UpdateContactRoutingBehavior', 'Change routing priority/age' ],
+    [ 'TransferContactToQueue', 'Transfer to queue' ],
+] );
 
-function init() {
+document.getElementById( "zoomIn" ).addEventListener( 'click', function() { zoomIn(); } );
+document.getElementById( "zoomOut" ).addEventListener( 'click', function() { zoomOut(); } );
+document.getElementById( "printSvg" ).addEventListener( 'click', function() { printSvg(); } );
+document.getElementById( "save" ).addEventListener( 'click', function() { save(); } );
 
-    let loadBtn = document.querySelector( "#load" );
-    loadBtn.addEventListener('click', () => load );
-
-    if (window.goSamples) goSamples();  // init for these samples -- you don't need to call this
-
-    // Since 2.2 you can also author concise templates with method chaining instead of GraphObject.make
-    // For details, see https://gojs.net/latest/intro/buildingObjects.html
-    const $ = go.GraphObject.make;  // for conciseness in defining templates
-
-    myDiagram =
-      new go.Diagram("myDiagramDiv",  // must name or refer to the DIV HTML element
-        {
-          "LinkDrawn": showLinkLabel,  // this DiagramEvent listener is defined below
-          "LinkRelinked": showLinkLabel,
-          "undoManager.isEnabled": true  // enable undo & redo
-        });
-
-    // when the document is modified, add a "*" to the title and enable the "Save" button
-    myDiagram.addDiagramListener("Modified", e => {
-      var button = document.getElementById("SaveButton");
-      if (button) button.disabled = !myDiagram.isModified;
-      var idx = document.title.indexOf("*");
-      if (myDiagram.isModified) {
-        if (idx < 0) document.title += "*";
-      } else {
-        if (idx >= 0) document.title = document.title.slice(0, idx);
-      }
-    });
-
-    // helper definitions for node templates
-
-    function nodeStyle() {
-      return [
-        // The Node.location comes from the "loc" property of the node data,
-        // converted by the Point.parse static method.
-        // If the Node.location is changed, it updates the "loc" property of the node data,
-        // converting back using the Point.stringify static method.
-        new go.Binding("location", "loc", go.Point.parse).makeTwoWay(go.Point.stringify),
-        {
-          // the Node.location is at the center of each node
-          locationSpot: go.Spot.Center
+chrome.runtime.onMessage.addListener(
+    function( request, sender, sendResponse ) {
+        if( request.flow ) {
+            setFlow( request.flow );
         }
-      ];
+    }
+);
+
+function setFlow( flowDefinition ) {
+    let contactFlowContent = flowDefinition.contactFlowContent;
+    let startAction = contactFlowContent?.StartAction;
+
+    // collect element positions in a map
+    let actionPosMap = new Map();
+    for( attribute in contactFlowContent.Metadata?.ActionMetadata ) {
+        actionPosMap.set( attribute, contactFlowContent.Metadata.ActionMetadata[ attribute ] );
     }
 
-    // Define a function for creating a "port" that is normally transparent.
-    // The "name" is used as the GraphObject.portId,
-    // the "align" is used to determine where to position the port relative to the body of the node,
-    // the "spot" is used to control how links connect with the port and whether the port
-    // stretches along the side of the node,
-    // and the boolean "output" and "input" arguments control whether the user can draw links from or to the port.
-    function makePort(name, align, spot, output, input) {
-      var horizontal = align.equals(go.Spot.Top) || align.equals(go.Spot.Bottom);
-      // the port is basically just a transparent rectangle that stretches along the side of the node,
-      // and becomes colored when the mouse passes over it
-      return $(go.Shape,
-        {
-          fill: "transparent",  // changed to a color in the mouseEnter event handler
-          strokeWidth: 0,  // no stroke
-          width: horizontal ? NaN : 8,  // if not stretching horizontally, just 8 wide
-          height: !horizontal ? NaN : 8,  // if not stretching vertically, just 8 tall
-          alignment: align,  // align the port on the main Shape
-          stretch: (horizontal ? go.GraphObject.Horizontal : go.GraphObject.Vertical),
-          portId: name,  // declare this object to be a "port"
-          fromSpot: spot,  // declare where links may connect at this port
-          fromLinkable: output,  // declare whether the user may draw links from here
-          toSpot: spot,  // declare where links may connect at this port
-          toLinkable: input,  // declare whether the user may draw links to here
-          cursor: "pointer",  // show a different cursor to indicate potential link point
-          mouseEnter: (e, port) => {  // the PORT argument will be this Shape
-            if (!e.diagram.isReadOnly) port.fill = "rgba(255,0,255,0.5)";
-          },
-          mouseLeave: (e, port) => port.fill = "transparent"
-        });
+    // link positions and elements
+    let actionArray = contactFlowContent.Actions;
+    let actionMap = new Map();
+    actionArray.forEach( action => {
+        let actionPos = actionPosMap.get( action.Identifier );
+        
+        action.StartAction = ( action.Identifier === startAction );
+        
+        actionMap.set( action.Identifier, { ...action, ...actionPos } );
+    } );
+
+    // instantiate SVG element
+    const flowSvg = document.createElementNS( SVG_NAMESPACE_URI, "svg" );
+    flowSvg.setAttribute( "id", "theSvg" );
+    flowSvg.setAttribute( "name", flowDefinition.name );
+    flowSvg.setAttribute( "stroke", "darkGray" );
+    flowSvg.setAttribute( "style", "overflow: scroll; width: 100%;" );
+
+    // add CSS
+    const svgCSS = document.createElementNS( SVG_NAMESPACE_URI, "style" );
+    svgCSS.textContent = ".text { font: bold 16px sans-serif; stroke: none; dominant-baseline: middle; text-anchor: left; }"
+        + ".smallText { font-size: 12px; font-family: sans-serif; stroke: none; }"
+        + " .tspan { font: normal 12px sans-serif; fill: black; }"
+        + " .rect { fill: whiteSmoke; }"
+        + " .headerRect { fill: lightGray; }"
+        + " .title { font: bold 20px sans-serif; }";
+    flowSvg.appendChild( svgCSS );
+
+    // add marker for the arrows
+    const defs = document.createElementNS( SVG_NAMESPACE_URI, "defs" );
+    const marker = document.createElementNS( SVG_NAMESPACE_URI, "marker" );
+    marker.setAttribute( "id", "arrow" );
+    marker.setAttribute( "viewBox", "0 0 10 10" );
+    marker.setAttribute( "refX", "10" );
+    marker.setAttribute( "refY", "5" );
+    marker.setAttribute( "markerWidth", "4" );
+    marker.setAttribute( "markerHeight", "4" );
+    marker.setAttribute( "orient", "auto-start-reverse" );
+    const path = document.createElementNS( SVG_NAMESPACE_URI, "path" );
+    path.setAttribute( "d", "M 0 0 L 10 5 L 0 10 z" );
+    marker.appendChild( path );
+    defs.appendChild( marker );
+    flowSvg.appendChild( defs );
+
+    // add SVG to the document
+    let flowElement = document.getElementById( "flow" );
+    flowElement.appendChild( flowSvg );
+
+    // temporary set view
+    flowSvg.setAttribute( "viewBox", `0 0 1000 1000` );
+
+    // create rectangles for each flow element
+    let minX = 9999999, maxX = 0, maxY = 0;
+    actionMap.forEach( action => {
+        let description = getFullDescription( action );
+        
+        let type = ACTION_TYPE_MAP.get( action.Type ) ?? action.Type;
+        type = ( action.StartAction ? "START: " : "" ) + type;
+        let x = action.position.x * SPACING;
+        let y = action.position.y * SPACING;
+
+        // keep track of dimensions of flow to set viewbox
+        maxX = Math.max( x, maxX );
+        maxY = Math.max( y, maxY );
+        minX = Math.min( x, minX );
+
+        // create rectangles for headers of each flow element
+        let headerRect = getNewRect( x, y );
+        headerRect.setAttribute( "height", HEADER_HEIGHT );
+        headerRect.setAttribute( "class", "headerRect" );
+
+        // adjust header text to fit header rectangle
+        let headerText = getNewText( x, y );
+        headerText.textContent = type;
+        let headerTextLength = Math.min( type.length * 9, MAX_WIDTH - 20 );
+        headerText.setAttribute( "textLength", headerTextLength );
+        headerText.setAttribute( "lengthAdjust", "spacingAndGlyphs" );
+
+        // position next rectangle below header
+        let descriptionRectY = y + HEADER_HEIGHT;
+
+        let rect = getNewRect( x, descriptionRectY );
+
+        let text = getNewText( x, descriptionRectY );
+
+        let textRows = 0;
+        if( description ) {
+            // determine how many rows to word wrap the description
+            let rows = wordWrapTextIntoRows( description, WORD_WRAP_LIMIT );
+            textRows = rows.length;
+            // create tspans for each row
+            for( let i = 0; i < rows.length; i++ ) {
+                let currentRow = rows[ i ];
+                // create tspan
+                const textRowY = i * FONT_SIZE_VERTICAL + descriptionRectY + 15;
+                let tspan = getNewTspan( x + 10, textRowY, currentRow );
+                text.appendChild( tspan );
+            }
+        }
+
+        // set rect height to fit the word wrapped text
+        let rectHeight = Math.max( textRows * FONT_SIZE_VERTICAL + 7, 20 );
+        rect.setAttribute( "height", rectHeight );
+
+        // store coordinates
+        action.rectangle = {
+            "x": x,
+            "y": y,
+            "width": MAX_WIDTH,
+            "height": rectHeight + HEADER_HEIGHT
+        };
+
+        // update the SVG height to fit all elements so far
+        maxY = Math.max( descriptionRectY + rectHeight + 10, maxY );
+
+        // group the header + text with the rectangles
+        let g = document.createElementNS( SVG_NAMESPACE_URI, "g" );
+        g.appendChild( headerRect );
+        g.appendChild( headerText );
+        g.appendChild( rect );
+
+        if( description ) {
+            g.appendChild( text );
+        }
+
+        flowSvg.appendChild( g );
+    } );
+
+    // reposition viewBox to encompass all flow elements
+    flowSvg.setAttribute( "viewBox", `${minX - 10} 0 ${maxX + MAX_WIDTH - minX + 20} ${maxY}` );
+
+    // create centered title
+    let middleTitleX = ( maxX + MAX_WIDTH - minX ) / 2;
+    let title = getNewText( middleTitleX, 10 );
+    title.textContent = flowDefinition.name;
+    title.setAttribute( "class", "title" );
+    flowSvg.appendChild( title );
+
+    // draw links between elements
+    for( const [ key, action ] of actionMap ) {
+        let id = action.Identifier;
+        let nextId = action.Transitions.NextAction;
+
+        // get coordinates from source element
+        let srcRectangle = action.rectangle;
+
+        // draw lines for errors if any
+        let errorIndex = 0;
+        action.Transitions.Errors?.filter( v => v.NextAction !== nextId )
+                                .map( ( v, i ) => {
+                                    return { "NextAction":  v.NextAction, "ErrorType": v.ErrorType };
+                                } )
+                                .forEach( v => {
+                                    let tgtRectangle = actionMap.get( v.NextAction )?.rectangle;
+
+                                    let line = getNewLineBetweenRects( srcRectangle, tgtRectangle );
+                                    line.setAttribute( "stroke", "lightCoral" );
+                                    flowSvg.appendChild( line );
+
+                                    // set text to middle point of the line
+                                    let middleX = line.getAttribute( "middleX" ) - 40 - errorIndex * 12;
+                                    let middleY = line.getAttribute( "middleY" ) - 10 - errorIndex * 12;
+
+                                    // add text to the error line
+                                    let errorText = getNewText( middleX, middleY );
+                                    // errorText.textContent = v.ErrorType;
+                                    errorText.setAttribute( "class", "smallText" );
+                                    errorText.setAttribute( "fill", "red" );
+                                    flowSvg.appendChild( errorText );
+
+                                    // word wrap line error text
+                                    let wordWrapLimit = ( line.getAttribute( "x2" ) - line.getAttribute( "x1" ) ) / 6;
+                                    let rows = wordWrapTextIntoRows( v.ErrorType, wordWrapLimit );
+                                    let textRows = rows.length;
+                                    // create tspans for each row
+                                    for( let i = 0; i < rows.length; i++ ) {
+                                        let currentRow = rows[ i ];
+                                        // create tspan
+                                        const textRowY = i * FONT_SIZE_VERTICAL + middleY + 15;
+                                        let tspan = getNewTspan( middleX, textRowY, currentRow );
+                                        tspan.setAttribute( "fill", "red" );
+                                        errorText.appendChild( tspan );
+                                    }
+
+                                    errorIndex ++;
+                                } );
+
+        // draw lines for conditions if any
+        let conditionIndex = 0;
+        action.Transitions.Conditions?.filter( v => v.NextAction !== nextId )
+                                .map( ( v, i ) => {
+                                    return { "NextAction":  v.NextAction, "Condition": `${v.Condition.Operator} ${v.Condition.Operands}` };
+                                } )
+                                .forEach( v => {
+                                    let tgtRectangle = actionMap.get( v.NextAction )?.rectangle;
+
+                                    let line = getNewLineBetweenRects( srcRectangle, tgtRectangle );
+                                    flowSvg.appendChild( line );
+
+                                    // set text to middle point of the line
+                                    let middleX = line.getAttribute( "middleX" ) - 35 - conditionIndex * 20;
+                                    let middleY = line.getAttribute( "middleY" ) - 10 - conditionIndex * 20;
+
+                                    // add text to the condition line
+                                    let conditionText = getNewText( middleX, middleY );
+                                    // conditionText.textContent = v.Condition;
+                                    conditionText.setAttribute( "class", "smallText" );
+                                    conditionText.setAttribute( "stroke", "white" );
+                                    flowSvg.appendChild( conditionText );
+
+                                    // word wrap line condition text
+                                    let wordWrapLimit = ( line.getAttribute( "x2" ) - line.getAttribute( "x1" ) ) / 6;
+                                    let rows = wordWrapTextIntoRows( v.Condition, wordWrapLimit );
+                                    let textRows = rows.length;
+                                    // create tspans for each row
+                                    for( let i = 0; i < rows.length; i++ ) {
+                                        let currentRow = rows[ i ];
+                                        // create tspan
+                                        const textRowY = i * FONT_SIZE_VERTICAL + middleY + 15;
+                                        let tspan = getNewTspan( middleX, textRowY, currentRow );
+                                        conditionText.appendChild( tspan );
+                                    }
+
+                                    conditionIndex ++;
+                                } );
+
+        if( ! nextId ) {
+            continue;
+        }
+
+        // draw line for default path
+        let tgtRectangle = actionMap.get( nextId )?.rectangle;
+        let line = getNewLineBetweenRects( srcRectangle, tgtRectangle );
+        line.setAttribute( "stroke", "green" );
+        flowSvg.appendChild( line );
+    }
+}
+
+function wordWrapTextIntoRows( text, wordWrapLimit ) {
+    // word wrapping
+    let wordWrapArray = [];
+    let wordArray = text.split( " " );
+    let currentRow = wordArray[ 0 ];
+    let wordIndex = 1;
+    let currentWord = wordArray[ wordIndex ];
+    while( wordIndex < wordArray.length ) {
+        // check if text has a line break encoded
+        if( currentWord.includes( "|" ) ) {
+            if( currentRow != "" ) {
+                wordWrapArray.push( currentRow.trim() );
+            }
+            wordIndex ++;
+            currentWord = wordArray[ wordIndex ];
+            currentRow = "";
+            continue;
+        }
+
+        let row = currentRow.trim() + " " + currentWord;
+
+        // check if current word is too long and needs to be wrapped
+        if( currentWord.length >= wordWrapLimit ) {
+            currentWord = row.substring( wordWrapLimit );
+            currentRow = row.substring( 0, wordWrapLimit ).trim();
+            wordWrapArray.push( currentRow );
+            currentRow = "";
+            continue;
+        }
+
+        // check if current row needs to be wrapped
+        if( row.length < wordWrapLimit ) {
+            currentRow = row;
+            wordIndex ++;
+            currentWord = wordArray[ wordIndex ];
+            continue;
+        }
+
+        // current row is complete, get the next word
+        wordWrapArray.push( currentRow.trim() );
+
+        currentRow = currentWord;
+        wordIndex ++;
+        currentWord = wordArray[ wordIndex ];
     }
 
-    function textStyle() {
-      return {
-        font: "bold 11pt Lato, Helvetica, Arial, sans-serif",
-        stroke: "#F8F8F8"
-      }
+    if( currentRow != "" ) {
+        wordWrapArray.push( currentRow );
     }
 
-    // define the Node templates for regular nodes
+    return wordWrapArray;
+}
 
-    myDiagram.nodeTemplateMap.add("",  // the default category
-      $(go.Node, "Table", nodeStyle(),
-        // the main object is a Panel that surrounds a TextBlock with a rectangular Shape
-        $(go.Panel, "Auto",
-          $(go.Shape, "Rectangle",
-            { fill: "#282c34", stroke: "#00A9C9", strokeWidth: 3.5 },
-            new go.Binding("figure", "figure")),
-          $(go.TextBlock, textStyle(),
-            {
-              margin: 8,
-              maxSize: new go.Size(160, NaN),
-              wrap: go.TextBlock.WrapFit,
-              editable: true
-            },
-            new go.Binding("text").makeTwoWay())
-        ),
-        // four named ports, one on each side:
-        makePort("T", go.Spot.Top, go.Spot.TopSide, false, true),
-        makePort("L", go.Spot.Left, go.Spot.LeftSide, true, true),
-        makePort("R", go.Spot.Right, go.Spot.RightSide, true, true),
-        makePort("B", go.Spot.Bottom, go.Spot.BottomSide, true, false)
-      ));
+function getFullDescription( action ) {
+    let description = action.Parameters.Text;
+    for( let attribute in action.Parameters ) {
+        // add each attribute and value
+        if( action.Parameters[ attribute ] == action.Parameters.Text ) {
+            description = `${attribute}: ${action.Parameters[ attribute ]}`;
+        } else {
+            // check if value is another object
+            let value = action.Parameters[ attribute ];
+            if( typeof value === 'object' ) {
+                if( Array.isArray( value ) ) {
+                    value.forEach( innerValue => {
+                        for( let innerAttribute in innerValue ) {
+                            description = ( description ?? '' ) + ` | ${attribute}: ${innerAttribute}: ${innerValue[ innerAttribute ] }`;
+                        }
+                    } );
+                } else {
+                    for( let innerAttribute in value ) {
+                        description = ( description ?? '' ) + ` | ${attribute}: ${innerAttribute}: ${value[ innerAttribute ] }`;
+                    }
+                }
+            } else {
+                description = ( description ?? '' ) + ` | ${attribute}: ${value}`;
+            }
+        }
+    }
+    return description;
+}
 
-    myDiagram.nodeTemplateMap.add("Conditional",
-      $(go.Node, "Table", nodeStyle(),
-        // the main object is a Panel that surrounds a TextBlock with a rectangular Shape
-        $(go.Panel, "Auto",
-          $(go.Shape, "Diamond",
-            { fill: "#282c34", stroke: "#00A9C9", strokeWidth: 3.5 },
-            new go.Binding("figure", "figure")),
-          $(go.TextBlock, textStyle(),
-            {
-              margin: 8,
-              maxSize: new go.Size(160, NaN),
-              wrap: go.TextBlock.WrapFit,
-              editable: true
-            },
-            new go.Binding("text").makeTwoWay())
-        ),
-        // four named ports, one on each side:
-        makePort("T", go.Spot.Top, go.Spot.Top, false, true),
-        makePort("L", go.Spot.Left, go.Spot.Left, true, true),
-        makePort("R", go.Spot.Right, go.Spot.Right, true, true),
-        makePort("B", go.Spot.Bottom, go.Spot.Bottom, true, false)
-      ));
+function getNewRect( x, y ) {
+    let rect = document.createElementNS( SVG_NAMESPACE_URI, "rect" );
+    rect.setAttribute( "x", x );
+    rect.setAttribute( "y", y );
+    rect.setAttribute( "class", "rect" );
+    rect.setAttribute( "width", MAX_WIDTH );
+    return rect;
+}
 
-    myDiagram.nodeTemplateMap.add("Start",
-      $(go.Node, "Table", nodeStyle(),
-        $(go.Panel, "Spot",
-          $(go.Shape, "Circle",
-            { desiredSize: new go.Size(70, 70), fill: "#282c34", stroke: "#09d3ac", strokeWidth: 3.5 }),
-          $(go.TextBlock, "Start", textStyle(),
-            new go.Binding("text"))
-        ),
-        // three named ports, one on each side except the top, all output only:
-        makePort("L", go.Spot.Left, go.Spot.Left, true, false),
-        makePort("R", go.Spot.Right, go.Spot.Right, true, false),
-        makePort("B", go.Spot.Bottom, go.Spot.Bottom, true, false)
-      ));
+function getNewText( x, y ) {
+    let text = document.createElementNS( SVG_NAMESPACE_URI, "text" );
+    text.setAttribute( "x", x + 10 );
+    text.setAttribute( "y", y + 15 );
+    text.setAttribute( "class", "text" );
+    return text;
+}
 
-    myDiagram.nodeTemplateMap.add("End",
-      $(go.Node, "Table", nodeStyle(),
-        $(go.Panel, "Spot",
-          $(go.Shape, "Circle",
-            { desiredSize: new go.Size(60, 60), fill: "#282c34", stroke: "#DC3C00", strokeWidth: 3.5 }),
-          $(go.TextBlock, "End", textStyle(),
-            new go.Binding("text"))
-        ),
-        // three named ports, one on each side except the bottom, all input only:
-        makePort("T", go.Spot.Top, go.Spot.Top, false, true),
-        makePort("L", go.Spot.Left, go.Spot.Left, false, true),
-        makePort("R", go.Spot.Right, go.Spot.Right, false, true)
-      ));
+function getNewTspan( x, y, textContent ) {
+    let tspan = document.createElementNS( SVG_NAMESPACE_URI, "tspan" );
+    tspan.textContent = textContent;
+    tspan.setAttribute( "x", x );
+    tspan.setAttribute( "y", y );
+    tspan.setAttribute( "class", "tspan" );
+    return tspan;
+}
 
-    // taken from ../extensions/Figures.js:
-    go.Shape.defineFigureGenerator("File", (shape, w, h) => {
-      var geo = new go.Geometry();
-      var fig = new go.PathFigure(0, 0, true); // starting point
-      geo.add(fig);
-      fig.add(new go.PathSegment(go.PathSegment.Line, .75 * w, 0));
-      fig.add(new go.PathSegment(go.PathSegment.Line, w, .25 * h));
-      fig.add(new go.PathSegment(go.PathSegment.Line, w, h));
-      fig.add(new go.PathSegment(go.PathSegment.Line, 0, h).close());
-      var fig2 = new go.PathFigure(.75 * w, 0, false);
-      geo.add(fig2);
-      // The Fold
-      fig2.add(new go.PathSegment(go.PathSegment.Line, .75 * w, .25 * h));
-      fig2.add(new go.PathSegment(go.PathSegment.Line, w, .25 * h));
-      geo.spot1 = new go.Spot(0, .25);
-      geo.spot2 = go.Spot.BottomRight;
-      return geo;
-    });
+function getNewLine( x, y, x2, y2 ) {
+    let line = document.createElementNS( SVG_NAMESPACE_URI, "line" );
+    line.setAttribute( "x1", x );
+    line.setAttribute( "y1", y );
+    line.setAttribute( "x2", x2 );
+    line.setAttribute( "y2", y2 );
+    line.setAttribute( "stroke-width", 3 );
+    // calculate middle point and store it
+    line.setAttribute( "middleX", parseInt( x + ( x2 - x ) / 2 ) );
+    line.setAttribute( "middleY", parseInt( y + ( y2 - y ) / 2 ) );
+    return line;
+}
 
-    myDiagram.nodeTemplateMap.add("Comment",
-      $(go.Node, "Auto", nodeStyle(),
-        $(go.Shape, "File",
-          { fill: "#282c34", stroke: "#DEE0A3", strokeWidth: 3 }),
-        $(go.TextBlock, textStyle(),
-          {
-            margin: 8,
-            maxSize: new go.Size(200, NaN),
-            wrap: go.TextBlock.WrapFit,
-            textAlign: "center",
-            editable: true
-          },
-          new go.Binding("text").makeTwoWay())
-        // no ports, because no links are allowed to connect with a comment
-      ));
+function getNewLineBetweenRects( srcRectangle, tgtRectangle ) {
+    // determine coordinates of link
+    let x1, y1, x2, y2;
+    const HALF_WIDTH = ( MAX_WIDTH / 2 );
+    let halfSrcHeight = ( srcRectangle.height / 2 );
+    let halfTgtHeight = ( tgtRectangle.height / 2 );
 
-
-    // replace the default Link template in the linkTemplateMap
-    myDiagram.linkTemplate =
-      $(go.Link,  // the whole link panel
-        {
-          routing: go.Link.AvoidsNodes,
-          curve: go.Link.JumpOver,
-          corner: 5, toShortLength: 4,
-          relinkableFrom: true,
-          relinkableTo: true,
-          reshapable: true,
-          resegmentable: true,
-          // mouse-overs subtly highlight links:
-          mouseEnter: (e, link) => link.findObject("HIGHLIGHT").stroke = "rgba(30,144,255,0.2)",
-          mouseLeave: (e, link) => link.findObject("HIGHLIGHT").stroke = "transparent",
-          selectionAdorned: false
-        },
-        new go.Binding("points").makeTwoWay(),
-        $(go.Shape,  // the highlight shape, normally transparent
-          { isPanelMain: true, strokeWidth: 8, stroke: "transparent", name: "HIGHLIGHT" }),
-        $(go.Shape,  // the link path shape
-          { isPanelMain: true, stroke: "gray", strokeWidth: 2 },
-          new go.Binding("stroke", "isSelected", sel => sel ? "dodgerblue" : "gray").ofObject()),
-        $(go.Shape,  // the arrowhead
-          { toArrow: "standard", strokeWidth: 0, fill: "gray" }),
-        $(go.Panel, "Auto",  // the link label, normally not visible
-          { visible: false, name: "LABEL", segmentIndex: 2, segmentFraction: 0.5 },
-          new go.Binding("visible", "visible").makeTwoWay(),
-          $(go.Shape, "RoundedRectangle",  // the label shape
-            { fill: "#F8F8F8", strokeWidth: 0 }),
-          $(go.TextBlock, "Yes",  // the label
-            {
-              textAlign: "center",
-              font: "10pt helvetica, arial, sans-serif",
-              stroke: "#333333",
-              editable: true
-            },
-            new go.Binding("text").makeTwoWay())
-        )
-      );
-
-    // Make link labels visible if coming out of a "conditional" node.
-    // This listener is called by the "LinkDrawn" and "LinkRelinked" DiagramEvents.
-    function showLinkLabel(e) {
-      var label = e.subject.findObject("LABEL");
-      if (label !== null) label.visible = (e.subject.fromNode.data.category === "Conditional");
+    let verticalOffset = tgtRectangle.y - srcRectangle.y - srcRectangle.height;
+    if( verticalOffset > 15 ) {
+        // src is above tgt, link bottom of src to top of tgt
+        x1 = srcRectangle.x + HALF_WIDTH;
+        y1 = srcRectangle.y + srcRectangle.height;
+        x2 = tgtRectangle.x + HALF_WIDTH;
+        y2 = tgtRectangle.y;
+    } else {
+        // src is below tgt
+        // check if src is to the right of tgt
+        if( tgtRectangle.x - srcRectangle.x < 0 ) {
+            // link left of src to bottom of tgt
+            x1 = srcRectangle.x;
+            y1 = srcRectangle.y + halfSrcHeight;
+            x2 = tgtRectangle.x + HALF_WIDTH;
+            y2 = tgtRectangle.y + tgtRectangle.height;
+        } else {
+            // src is to the left of tgt, link right of src to left of tgt
+            x1 = srcRectangle.x + srcRectangle.width;
+            y1 = srcRectangle.y + halfSrcHeight;
+            x2 = tgtRectangle.x;
+            y2 = tgtRectangle.y + halfTgtHeight;
+        }
     }
 
-    // temporary links used by LinkingTool and RelinkingTool are also orthogonal:
-    myDiagram.toolManager.linkingTool.temporaryLink.routing = go.Link.Orthogonal;
-    myDiagram.toolManager.relinkingTool.temporaryLink.routing = go.Link.Orthogonal;
+    // create line with arrow
+    let line = getNewLine( x1, y1, x2, y2 );
+    line.setAttribute( "marker-end", "url(#arrow)" );
+    return line;
+}
 
-    load();  // load an initial diagram from some JSON text
+function load() {
+    console.log( 'load' );
+}
 
-    // initialize the Palette that is on the left side of the page
-    myPalette =
-      new go.Palette("myPaletteDiv",  // must name or refer to the DIV HTML element
-        {
-          // Instead of the default animation, use a custom fade-down
-          "animationManager.initialAnimationStyle": go.AnimationManager.None,
-          "InitialAnimationStarting": animateFadeDown, // Instead, animate with this function
+function zoomIn() {
+    console.log( 'zoomIn' );
+    let flowSvg = document.querySelector( "#theSvg" );
+    let flowStyle = flowSvg.getAttribute( "style" );
+    //overflow: scroll; width: 200%;
+    let width = flowStyle.match( /overflow: scroll; width: ([\d\.]+)%/ )[ 1 ];
+    width = parseFloat( width );
+    flowSvg.setAttribute( "style", `overflow: scroll; width: ${width * 1.25}%` );
+}
 
-          nodeTemplateMap: myDiagram.nodeTemplateMap,  // share the templates used by myDiagram
-          model: new go.GraphLinksModel([  // specify the contents of the Palette
-            { category: "Start", text: "Start" },
-            { text: "Step" },
-            { category: "Conditional", text: "???" },
-            { category: "End", text: "End" },
-            { category: "Comment", text: "Comment" }
-          ])
-        });
+function zoomOut() {
+    console.log( 'zoomOut' );
+    let flowSvg = document.querySelector( "#theSvg" );
+    let flowStyle = flowSvg.getAttribute( "style" );
+    //overflow: scroll; width: 200%;
+    let width = flowStyle.match( /overflow: scroll; width: ([\d\.]+)%/ )[ 1 ];
+    width = parseFloat( width );
+    flowSvg.setAttribute( "style", `overflow: scroll; width: ${width * 0.8}%` );
+}
 
-    // This is a re-implementation of the default animation, except it fades in from downwards, instead of upwards.
-    function animateFadeDown(e) {
-      var diagram = e.diagram;
-      var animation = new go.Animation();
-      animation.isViewportUnconstrained = true; // So Diagram positioning rules let the animation start off-screen
-      animation.easing = go.Animation.EaseOutExpo;
-      animation.duration = 900;
-      // Fade "down", in other words, fade in from above
-      animation.add(diagram, 'position', diagram.position.copy().offset(0, 200), diagram.position);
-      animation.add(diagram, 'opacity', 0, 1);
-      animation.start();
-    }
+// function copy() {
+//     let flowSvg = document.getElementById( 'theSvg' );
+//     var serializedSvg = new XMLSerializer().serializeToString( flowSvg );
+//     var encodedData = 'data:image/svg+xml;base64,' + window.btoa( serializedSvg );
+//     navigator.clipboard.writeText( encodedData );
+// }
 
-  } // end init
+function printSvg() {
+    let flowSvg = document.getElementById( 'theSvg' );
+    window.print( flowSvg );
+}
 
-
-  // Show the diagram's model in JSON format that the user may edit
-  function save() {
-    document.getElementById("mySavedModel").value = myDiagram.model.toJson();
-    myDiagram.isModified = false;
-  }
-  function load() {
-    let savedModel = document.getElementById("mySavedModel").value;
-    savedModel = savedModel?.trim();
-    if( ! savedModel ) {
-      return;
-    }
-    myDiagram.model = go.Model.fromJson( savedModel );
-  }
-
-  // print the diagram by opening a new window holding SVG images of the diagram contents for each page
-  function printDiagram() {
-    var svgWindow = window.open();
-    if (!svgWindow) return;  // failure to open a new Window
-    var printSize = new go.Size(700, 960);
-    var bnds = myDiagram.documentBounds;
-    var x = bnds.x;
-    var y = bnds.y;
-    while (y < bnds.bottom) {
-      while (x < bnds.right) {
-        var svg = myDiagram.makeSvg({ scale: 1.0, position: new go.Point(x, y), size: printSize });
-        svgWindow.document.body.appendChild(svg);
-        x += printSize.width;
-      }
-      x = bnds.x;
-      y += printSize.height;
-    }
-    setTimeout(() => svgWindow.print(), 1);
-  }
-  window.addEventListener('DOMContentLoaded', init);
+function save() {
+    let flowSvg = document.getElementById( 'theSvg' );
+    flowSvg.setAttribute( "xmlns", "http://www.w3.org/2000/svg" );
+    var svgData = flowSvg.outerHTML;
+    var preface = '<?xml version="1.0" standalone="no"?>\r\n';
+    var svgBlob = new Blob( [ preface, svgData ], { type: "image/svg+xml;charset=utf-8" } );
+    var svgUrl = URL.createObjectURL( svgBlob );
+    var downloadLink = document.createElement( "a" );
+    downloadLink.href = svgUrl;
+    downloadLink.download = flowSvg.getAttribute( "name" ) + '.svg';
+    document.body.appendChild( downloadLink );
+    downloadLink.click();
+    document.body.removeChild( downloadLink );
+}

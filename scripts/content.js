@@ -21,65 +21,11 @@ if( url.includes( '/contact-flows/' ) ) {
             sessionId = resultData;
 
             // now that session is available, get flow definition
-            let response = getFlowDefinition( sessionId );
+            getFlowDefinition( sessionId );
         } );
     } catch( e ) {
         console.error( e.message );
     }
-
-    postLoad();
-}
-
-let get_methods = function( obj ) {
-    return Object.getOwnPropertyNames( obj ).filter( (item) => {
-        try {
-            return typeof obj[ item ] === 'function';
-        } catch( e ) {
-            return false;
-        }
-    } );
-}
-
-let wrap_class = function( item ) {
-    let thePrototype = ( item.prototype == undefined ? Object.getPrototypeOf( item ) : item.prototype );
-    if( item.thePrototype == undefined ) {
-        return;
-    }
-    let methods = get_methods( item.prototype );
-    methods.forEach( ( method_name ) => {
-        let original = item.prototype[ method_name ];
-        item.prototype[ method_name ] = function ( ...args ) {
-            console.log( method_name, ...args );
-            let output = original.apply( this, arguments );
-            return output;
-        }
-    } );
-}
-
-// wrap_class( window.CanvasRenderingContext2D );
-
-var postLoadTimer = '';
-function postLoad() {
-    // // let canvasList = document.querySelectorAll( 'canvas' );
-
-    // // if( canvasList.length < 2 ) {
-    // if( window.grid == undefined ) {
-    //     // nodes not created, try again in 2 secs
-    //     postLoadTimer = setTimeout( () => {
-    //         postLoad();
-    //     }, 2000 );
-    //     return;
-    // }
-
-    // clearTimeout( postLoadTimer );
-
-    // console.log( 'postLoad executed' );
-
-    // // let theCanvas = canvasList[ 1 ];
-    // // const ctx = theCanvas.getContext( "2d" );
-    // // wrap_class( ctx );
-
-    // wrap_class( window.grid );
 }
 
 function getFlowDefinition( sessionId ) {
@@ -103,89 +49,78 @@ function getFlowDefinition( sessionId ) {
                         // console.log( flowDefinition.description );
                         // console.log( JSON.parse( flowDefinition.contactFlowContent ) );
                         flowDefinition.contactFlowContent = JSON.parse( flowDefinition.contactFlowContent );
-                        
-                        buildDiagram( flowDefinition );
+
+                        prepareForDiagram( flowDefinition );
                     } );
 }
 
-function buildDiagram( flowDefinitionParam ) {
-    let contactFlowContent = flowDefinitionParam.contactFlowContent;
-    let entryPoint = contactFlowContent.Metadata?.entryPointPosition;
+let instantiationTimer;
+function prepareForDiagram( flowDefinitionParam ) {
+    let publishButton = document.querySelectorAll( "picasa-button[size='small']" );
+    // let publishButton = document.querySelectorAll( "picasa-button[data-testid='publish-button']" );
+    if( ! publishButton || publishButton.length == 0 ) {
+        // button not created, try again in 2 secs
+        instantiationTimer = setTimeout( () => {
+            prepareForDiagram( flowDefinitionParam );
+        }, 2000 );
+        return;
+    }
+    clearTimeout( instantiationTimer );
 
-    let actionPosMap = new Map();
-    for( attribute in contactFlowContent.Metadata?.ActionMetadata ) {
-        actionPosMap.set( attribute, contactFlowContent.Metadata.ActionMetadata[ attribute ] );
+    publishButton = publishButton[ 0 ];
+
+    // let viewFlowButton = document.createElement( "picasa-button" );
+    // viewFlowButton.setAttribute( "data-testid", "view-flow-button" );
+    // viewFlowButton.setAttribute( "style", "pointer-events: unset; " );
+    let viewFlowInnerButton = document.createElement( "button" );
+    viewFlowInnerButton.setAttribute( "id", "toggleFlowButton" );
+    viewFlowInnerButton.setAttribute( "type", "button" );
+    viewFlowInnerButton.setAttribute( "style", "background-color: blueviolet!important; color: white!important; " );
+    viewFlowInnerButton.innerText = "View Flow";
+    // viewFlowButton.appendChild( viewFlowInnerButton );
+    // viewFlowButton.innerText = "View Flow";
+    publishButton.parentNode.insertBefore( viewFlowInnerButton, publishButton );
+
+    // viewFlowInnerButton.setAttribute( "style", "background-color: blueviolet!important; color: white!important; " );
+
+    viewFlowInnerButton.addEventListener( "click", function() { 
+        showDiagram( flowDefinitionParam ); 
+    } );
+}
+
+function showDiagram( flowDefinitionParam ) {
+    let toggleFlowButton = document.getElementById( "toggleFlowButton" );
+    let flowIframe = document.getElementById( "flowIframe" );
+    if( toggleFlowButton.innerText !== "View Flow" ) {
+        toggleFlowButton.innerText = "View Flow";
+        if( flowIframe ) {
+            flowIframe.style.display = "none";
+        }
+        return;
     }
 
-    let actionArray = contactFlowContent.Actions;
-    let actionMap = new Map();
-    let jsonFlow = '{ "class": "go.GraphLinksModel","linkFromPortIdProperty": "fromPort","linkToPortIdProperty": "toPort","nodeDataArray": [';
-    let jsonFlow2 = '';
-    actionArray.forEach( action => {
-        let actionPos = actionPosMap.get( action.Identifier );
-        actionMap.set( action.Identifier, { ...action, ...actionPos } );
+    toggleFlowButton.innerText = "Hide Flow";
 
-        // {"key":-1, "category":"Start", "loc":"175 0", "text":"Start"},
-        let x = actionPos.position?.x ?? 0;
-        let y = actionPos.position?.y ?? 0;
-        jsonFlow += `{"key":"${action.Identifier}", "loc":"${x} ${y}", "text":"${action.Type}"},`;
-        // {"from":1, "to":2, "fromPort":"B", "toPort":"T"},
-        jsonFlow2 += `{"from":"${action.Identifier}", "to":"${action.Transitions?.NextAction}", "fromPort":"B", "toPort":"T"},`;
-    } );
+    if( ! flowIframe ) {
+        let designerLayout = document.getElementById( "flow-designer-layout" );
+        // append iframe
+        let popupSrc = chrome.runtime.getURL( "popup.html" );
+        flowIframe = document.createElement( "iframe" );
+        flowIframe.setAttribute( "id", "flowIframe" );
+        flowIframe.style.position = "absolute";
+        flowIframe.style.top = "110px";
+        flowIframe.style.left = "50px";
+        flowIframe.style.zIndex = "999";
+        flowIframe.setAttribute( "width", designerLayout.offsetWidth );
+        flowIframe.setAttribute( "height", designerLayout.offsetHeight );
+        // flowIframe.style.marginLeft = "5rem";
+        flowIframe.src = popupSrc;
+        designerLayout.appendChild( flowIframe );
+    } else {
+        flowIframe.style.display = "block";
+    }
 
-    jsonFlow = jsonFlow.substring( 0, jsonFlow.length - 1 );
-    jsonFlow2 = jsonFlow2.substring( 0, jsonFlow2.length - 1 );
-    jsonFlow += '],"linkDataArray": [' + jsonFlow2 + ']}';
+    flowIframe.focus();
 
-    console.log( actionMap );
-
-    console.log( jsonFlow );
-
-    // let popupSrc = chrome.runtime.getURL( "popup.html" );
-    // let popupElement = document.createElement( "iframe" );
-
-    // // popupElement.contentWindow.document.open();
-    // // popupElement.contentWindow.document.write( popupSrc );
-    // // popupElement.contentWindow.document.close();
-    // popupElement.style.width = "1280px";
-    // popupElement.style.height = "960px";
-    // popupElement.style.marginLeft = "5rem";
-
-    // // popupElement.className = "insext-popup";
-    // popupElement.src = popupSrc;
-    // document.body.appendChild( popupElement );
-
-    // popupElement.focus();
-
-
-
-    
-
-    // let w = window.open( '' );
-    // let newDoc = w.document.write( diagramPage );
-
-    // let newDiv = w.document.createElement( 'div' );
-    // w.document.body.appendChild( newDiv );
-    // let newBr = w.document.createElement( 'br' );
-
-    // actionMap.forEach( ( v, k ) => {
-    //     let keyText = w.document.createTextNode( k );
-    //     newDiv.appendChild( keyText );
-    //     newDiv.appendChild( newBr );
-    //     let valueText = w.document.createTextNode( v );
-    //     newDiv.appendChild( valueText );
-    //     newDiv.appendChild( newBr );
-    //     newDiv.appendChild( newBr );
-    // } );
-
-
-    // chrome.windows.create( {
-    //     url: 'google.com'
-    // } );
-
-    // w.document.body.appendChild( w.document.createDivent( 'iframe' ) )
-    //         .src = 'data:application/octet-stream;base64,SWYgSSBoYWQgYSBuaWNrbGUgZm9yIGV2ZXJ5IHRpbWUgSSBoYWQgYSBuaWNrbGUsIEknZCBoYXZlIGVhdGVuIHR3aWNlIGFzIG1hbnkgcGlja2xlcy4=';
-    // window.open( 'data:application/text;base64,SWYgSSBoYWQgYSBuaWNrbGUgZm9yIGV2ZXJ5IHRpbWUgSSBoYWQgYSBuaWNrbGUsIEknZCBoYXZlIGVhdGVuIHR3aWNlIGFzIG1hbnkgcGlja2xlcy4=' );
-
-    
+    chrome.runtime.sendMessage( { flow: flowDefinitionParam } );
 }

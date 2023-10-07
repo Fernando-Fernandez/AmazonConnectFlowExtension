@@ -1,0 +1,97 @@
+{
+    "arn": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f/contact-flow/1a85f87a-9a67-4f70-87da-c80e2e70fc61",
+    "contactFlowContent": {
+        "Version": "2019-10-30",
+        "StartAction": "35c77601-311e-4e0b-85a5-883381ac2655",
+        "Metadata": {
+            "entryPointPosition": {
+                "x": 39,
+                "y": 15
+            },
+            "snapToGrid": false,
+            "name": "Sample Lambda integration",
+            "description": "Invokes a lambda function to determine information about the user.",
+            "type": "contactFlow",
+            "status": "published",
+            "hash": "909d39914dc5b859e4ac1453125e1ae171d976a0fa59bc061d45daa12508d998",
+            "ActionMetadata": {
+            "35c77601-311e-4e0b-85a5-883381ac2655": {
+                "position": {
+                    "x": 688,
+                    "y": 388
+                },
+                "conditionMetadata": [
+                    {
+                        "id": "bd69bfb2-3df9-4d40-a16f-726604f9164c",
+                        "operator": {
+                            "name": "Equals",
+                            "value": "Equals",
+                            "shortDisplay": "="
+                        },
+                        "value": "unknown"
+                    }
+                ]
+            },
+            "7329da0c-3dcb-4661-a72e-95b6e841a4a4": {
+                "position": {
+                    "x": 931,
+                    "y": 361
+                },
+                "useDynamic": false
+            }
+        }
+    },
+    "Actions": [
+            {
+                "Identifier": "35c77601-311e-4e0b-85a5-883381ac2655",
+                "Parameters": {
+                    "ComparisonValue": "$.External.State"
+                },
+                "Transitions": {
+                    "NextAction": "7329da0c-3dcb-4661-a72e-95b6e841a4a4",
+                    "Errors": [
+                        {
+                            "NextAction": "7329da0c-3dcb-4661-a72e-95b6e841a4a4",
+                            "ErrorType": "NoMatchingCondition"
+                        }
+                    ],
+                    "Conditions": [
+                        {
+                            "NextAction": "431f29e2-cca7-44e4-a449-90a38c2d327b",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "unknown"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                "Type": "Compare"
+            },
+            {
+                "Identifier": "7329da0c-3dcb-4661-a72e-95b6e841a4a4",
+                "Parameters": {
+                    "Text": "Based on the number you are calling from, your area code is located in $.External.State"
+                },
+                "Transitions": {
+                    "Errors": [],
+                    "Conditions": []
+                },
+                "Type": "MessageParticipant"
+            }
+        ]
+    },
+    "contactFlowLifeCycleStatus": "ACTIVE",
+    "contactFlowStatus": "published",
+    "contactFlowType": "contactFlow",
+    "description": "Invokes a lambda function to determine information about the user.",
+    "isDefault": false,
+    "lastUpdatedDate": 1693519537,
+    "name": "Sample Lambda integration",
+    "organization": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f",
+    "organizationArn": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f",
+    "organizationResourceId": "ba1181ba-d526-46af-84b2-4ec3ec91e00f",
+    "resourceArn": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f/contact-flow/1a85f87a-9a67-4f70-87da-c80e2e70fc61",
+    "resourceId": "1a85f87a-9a67-4f70-87da-c80e2e70fc61"
+}

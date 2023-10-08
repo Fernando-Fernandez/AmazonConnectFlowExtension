@@ -1,10 +1,11 @@
 // set default dimensions
-const SPACING = 1.20;
-const MAX_WIDTH = 220;
-const FONT_SIZE_HORIZONTAL = 6;
-const HEADER_FONT_SIZE_HORIZONTAL = 9;
-const WORD_WRAP_LIMIT = Number( MAX_WIDTH / FONT_SIZE_HORIZONTAL ) - 1;
-const FONT_SIZE_VERTICAL = 17;
+const SPACE_INCREASE_FACTOR = 1.20;
+const MAX_RECT_WIDTH = 220;
+const FONT_WIDTH = 6;
+const HEADER_FONT_WIDTH = 9;
+const WORD_WRAP_LIMIT = Number( MAX_RECT_WIDTH / FONT_WIDTH ) - 1;
+const LINE_WORD_WRAP_LIMIT = 140;
+const FONT_HEIGHT = 17;
 const SVG_NAMESPACE_URI = "http://www.w3.org/2000/svg";
 const HEADER_HEIGHT = 25;
 const SUCCESS_LINE_COLOR = "lightgreen";
@@ -15,6 +16,12 @@ const ERROR_TEXT_COLOR = "red";
 const NORMAL_TEXT_COLOR = "dimgray";
 const LINE_TEXT_OFFSET_X = 45;
 const LINE_TEXT_OFFSET_Y = 20;
+const OFFSET_DUPLICATE_LINE_X = 5;
+const OFFSET_DUPLICATE_LINE_Y = 10;
+const OFFSET_TEXT_TO_LINE_Y = -5;
+const OFFSET_FACTOR_PER_REPEATED_LINE = 12;
+const MIN_DISTANCE_BETWEEN_RECTS = MAX_RECT_WIDTH + 10;
+const TOP = "top", BOTTOM = "bottom", LEFT = "left", RIGHT = "right";
 const ACTION_TYPE_MAP = new Map( [
     [ 'MessageParticipantIteratively', 'Loop Prompt' ],
     [ 'GetParticipantInput', 'Get Customer Input' ],
@@ -32,14 +39,17 @@ const ACTION_TYPE_MAP = new Map( [
     [ 'TransferContactToQueue', 'Transfer to queue' ],
 ] );
 
+// wire button events
 document.getElementById( "zoomIn" ).addEventListener( 'click', function() { zoomIn(); } );
 document.getElementById( "zoomOut" ).addEventListener( 'click', function() { zoomOut(); } );
 document.getElementById( "printSvg" ).addEventListener( 'click', function() { printSvg(); } );
 document.getElementById( "save" ).addEventListener( 'click', function() { save(); } );
 
-// fetch( './sampleFlow2.json' )
-//     .then( response => response.json() )
-//     .then( flowDefinition => setFlow( flowDefinition ) );
+document.getElementById( "flow" ).addEventListener( 'dblclick', function() { 
+    zoomIn(); 
+    document.getElementById( "theSvg" ).scrollTo( 0, 1000 );
+} );
+
 var openFile = function(event) {
     var input = event.target;
   
@@ -50,8 +60,6 @@ var openFile = function(event) {
     };
     reader.readAsText(input.files[0]);
 };
-
-// let flowDefinition = getFlowDefinition();
 
 // setFlow( flowDefinition );
 
@@ -129,8 +137,14 @@ function setFlow( flowDefinition ) {
         
         let type = ACTION_TYPE_MAP.get( action.Type ) ?? action.Type;
         type = ( action.StartAction ? "START: " : "" ) + type;
-        let x = action.position.x * SPACING;
-        let y = action.position.y * SPACING;
+
+        // check identifier is not a guid fe202311-acda-43ca-9304-7039d8511fe9
+        if( ! action.Identifier.match( /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/ ) ) {
+            type = action.Identifier + ": " + type;
+        }
+
+        let x = action.position.x * SPACE_INCREASE_FACTOR;
+        let y = action.position.y * SPACE_INCREASE_FACTOR;
 
         // keep track of dimensions of flow to set viewbox
         maxX = Math.max( x, maxX );
@@ -146,7 +160,7 @@ function setFlow( flowDefinition ) {
         // adjust header text to fit header rectangle
         let headerText = getNewText( x, y );
         headerText.textContent = type;
-        let headerTextLength = Math.min( type.length * HEADER_FONT_SIZE_HORIZONTAL, MAX_WIDTH - 20 );
+        let headerTextLength = Math.min( type.length * HEADER_FONT_WIDTH, MAX_RECT_WIDTH - 20 );
         headerText.setAttribute( "textLength", headerTextLength );
         headerText.setAttribute( "lengthAdjust", "spacingAndGlyphs" );
 
@@ -166,21 +180,21 @@ function setFlow( flowDefinition ) {
             for( let i = 0; i < rows.length; i++ ) {
                 let currentRow = rows[ i ];
                 // create tspan
-                const textRowY = i * FONT_SIZE_VERTICAL + descriptionRectY + 15;
+                const textRowY = i * FONT_HEIGHT + descriptionRectY + 15;
                 let tspan = getNewTspan( x + 10, textRowY, currentRow );
                 text.appendChild( tspan );
             }
         }
 
         // set rect height to fit the word wrapped text
-        let rectHeight = Math.max( textRows * FONT_SIZE_VERTICAL + 7, 20 );
+        let rectHeight = Math.max( textRows * FONT_HEIGHT + 7, 20 );
         rect.setAttribute( "height", rectHeight );
 
         // store coordinates
         action.rectangle = {
             "x": x,
             "y": y,
-            "width": MAX_WIDTH,
+            "width": MAX_RECT_WIDTH,
             "height": rectHeight + HEADER_HEIGHT
         };
 
@@ -201,10 +215,10 @@ function setFlow( flowDefinition ) {
     } );
 
     // reposition viewBox to encompass all flow elements
-    flowSvg.setAttribute( "viewBox", `${minX - 10} ${minY - 10} ${maxX + MAX_WIDTH - minX + 20} ${maxY - minY + 20}` );
+    flowSvg.setAttribute( "viewBox", `${minX - 10} ${minY - 10} ${maxX + MAX_RECT_WIDTH - minX + 20} ${maxY - minY + 20}` );
 
     // create centered title
-    let middleTitleX = ( maxX + MAX_WIDTH - minX - flowDefinition.name.length * 6 * HEADER_FONT_SIZE_HORIZONTAL ) / 2;
+    let middleTitleX = ( maxX + MAX_RECT_WIDTH - minX - flowDefinition.name.length * 6 * HEADER_FONT_WIDTH ) / 2;
     let title = getNewText( middleTitleX, 10 );
     title.textContent = flowDefinition.name;
     title.setAttribute( "class", "title" );
@@ -229,16 +243,18 @@ function setFlow( flowDefinition ) {
                                 .forEach( v => {
                                     let tgtRectangle = actionMap.get( v.NextAction )?.rectangle;
 
-                                    let coords = getNewLineBetweenRects( srcRectangle, tgtRectangle );
+                                    let coords = getCoordinatesBetweenRects( srcRectangle, tgtRectangle );
 
                                     // keep count of lines already drawn between same coordinates
                                     // so that text can be offset and not overlap
-                                    let coordKey = coords.x1 + "^" + coords.y1 + "^" + coords.x2 + "^" + coords.y2;
+                                    let coordKey = getCoordinatesKey( coords );
                                     let countCoords = ( lineMap.get( coordKey ) ?? 0 ) + 1;
-                                    let coordsOffset = countCoords * 12;
+                                    let coordsOffset = countCoords * OFFSET_FACTOR_PER_REPEATED_LINE;
                                     lineMap.set( coordKey, countCoords );
 
-                                    let line = getNewLineWithCoordinates( coords );
+        // TODO:  instead of countCoords, use countSource/countTarget to avoid lines going/coming to same spots
+                                    let line = getNewPolyLineWithCoordinates( coords, countCoords, actionMap );
+                                    // let line = getNewLineWithCoordinates( coords );
                                     let lineColor = ( v.NextAction != nextId ? ERROR_LINE_COLOR : SUCCESS_LINE_COLOR );
                                     line.setAttribute( "stroke", lineColor );
 
@@ -260,9 +276,11 @@ function setFlow( flowDefinition ) {
                                     g.appendChild( errorText );
                                     flowSvg.appendChild( g );
 
-                                    // word wrap line error text
-                                    let textLimit = 100;
-                                    if( Math.abs( coords.y2 - coords.y1 ) < 100 ) {
+                                    // word wrap condition text if line is too short
+                                    // and there is not enough vertical space
+                                    let textLimit = LINE_WORD_WRAP_LIMIT;
+                                    if( Math.abs( coords.x2 - coords.x1 ) <= LINE_WORD_WRAP_LIMIT
+                                            && Math.abs( coords.y2 - coords.y1 ) <= LINE_WORD_WRAP_LIMIT ) {
                                         textLimit = coords.xDistanceInLetters;
                                     }
                                     let rows = wordWrapTextIntoRows( v.ErrorType, textLimit );
@@ -271,7 +289,7 @@ function setFlow( flowDefinition ) {
                                     for( let i = 0; i < rows.length; i++ ) {
                                         let currentRow = rows[ i ];
                                         // create tspan
-                                        const textRowY = i * FONT_SIZE_VERTICAL + middleY + 15;
+                                        const textRowY = i * FONT_HEIGHT + middleY + OFFSET_TEXT_TO_LINE_Y;
                                         let tspan = getNewTspan( coords.middleX, textRowY, currentRow );
                                         tspan.setAttribute( "fill", textColor );
                                         errorText.appendChild( tspan );
@@ -286,16 +304,18 @@ function setFlow( flowDefinition ) {
                                 .forEach( v => {
                                     let tgtRectangle = actionMap.get( v.NextAction )?.rectangle;
 
-                                    let coords = getNewLineBetweenRects( srcRectangle, tgtRectangle );
+                                    let coords = getCoordinatesBetweenRects( srcRectangle, tgtRectangle );
 
                                     // keep count of lines already drawn between same coordinates
                                     // so that text can be offset and not overlap
-                                    let coordKey = coords.x1 + "^" + coords.y1 + "^" + coords.x2 + "^" + coords.y2;
+                                    let coordKey = getCoordinatesKey( coords );
                                     let countCoords = ( lineMap.get( coordKey ) ?? 0 ) + 1;
-                                    let coordsOffset = countCoords * 12;
+                                    let coordsOffset = countCoords * OFFSET_FACTOR_PER_REPEATED_LINE;
                                     lineMap.set( coordKey, countCoords );
 
-                                    let line = getNewLineWithCoordinates( coords );
+        // TODO:  instead of countCoords, use countSource/countTarget to avoid lines going/coming to same spots
+                                    let line = getNewPolyLineWithCoordinates( coords, countCoords, actionMap );
+                                    // let line = getNewLineWithCoordinates( coords );
                                     let lineColor = ( v.NextAction != nextId ? NORMAL_LINE_COLOR : SUCCESS_LINE_COLOR );
                                     line.setAttribute( "stroke", lineColor );
 
@@ -316,9 +336,11 @@ function setFlow( flowDefinition ) {
                                     g.appendChild( conditionText );
                                     flowSvg.appendChild( g );
 
-                                    // word wrap line condition text
-                                    let textLimit = 100;
-                                    if( Math.abs( coords.y2 - coords.y1 ) < 100 ) {
+                                    // word wrap condition text if line is too short 
+                                    // and there is not enough vertical space
+                                    let textLimit = LINE_WORD_WRAP_LIMIT;
+                                    if( Math.abs( coords.x2 - coords.x1 ) <= LINE_WORD_WRAP_LIMIT
+                                        && Math.abs( coords.y2 - coords.y1 ) <= LINE_WORD_WRAP_LIMIT ) {
                                         textLimit = coords.xDistanceInLetters;
                                     }
                                     let rows = wordWrapTextIntoRows( v.Condition, textLimit );
@@ -327,7 +349,7 @@ function setFlow( flowDefinition ) {
                                     for( let i = 0; i < rows.length; i++ ) {
                                         let currentRow = rows[ i ];
                                         // create tspan
-                                        const textRowY = i * FONT_SIZE_VERTICAL + middleY + 15;
+                                        const textRowY = i * FONT_HEIGHT + middleY + OFFSET_TEXT_TO_LINE_Y;
                                         let tspan = getNewTspan( coords.middleX, textRowY, currentRow );
                                         conditionText.appendChild( tspan );
                                     }
@@ -343,14 +365,28 @@ function setFlow( flowDefinition ) {
 
         // draw line for default path
         let tgtRectangle = actionMap.get( nextId )?.rectangle;
-        let coords = getNewLineBetweenRects( srcRectangle, tgtRectangle );
+        let coords = getCoordinatesBetweenRects( srcRectangle, tgtRectangle );
         // let countCoords = ( lineMap.get( coords ) ?? 0 ) + 1;
         // lineMap.set( coords, countCoords );
 
-        let line = getNewLineWithCoordinates( coords );
+        let line = getNewPolyLineWithCoordinates( coords, 0, actionMap );
+        // let line = getNewLineWithCoordinates( coords );
         line.setAttribute( "stroke", SUCCESS_LINE_COLOR );
         flowSvg.appendChild( line );
     }
+}
+
+function getCoordinatesKey( coords ) {
+    // sort it so that lines between the same pair are matched regardless of direction
+    if( coords.x1 < coords.x2 ) {
+        return coords.x1 + "^" + coords.y1 + "^" + coords.x2 + "^" + coords.y2;
+    } else if( coords.x1 > coords.x2 ) {
+        return coords.x2 + "^" + coords.y2 + "^" + coords.x1 + "^" + coords.y1;
+    } else if( coords.y1 < coords.y2 ) {
+        return coords.x1 + "^" + coords.y1 + "^" + coords.x2 + "^" + coords.y2;
+    }
+
+    return coords.x2 + "^" + coords.y2 + "^" + coords.x1 + "^" + coords.y1;
 }
 
 function wordWrapTextIntoRows( text, wordWrapLimit ) {
@@ -362,7 +398,11 @@ function wordWrapTextIntoRows( text, wordWrapLimit ) {
         let word = wordArray[ wordIndex ];
         if( word == "Equals" ) { 
             word = "=";
-            wordArray[ wordIndex ] = "=";
+            wordArray[ wordIndex ] = word;
+        }
+        if( word == "NoMatchingCondition" || word == "NoMatchingError" ) {
+            word = "No match";
+            wordArray[ wordIndex ] = word;
         }
         if( word.length >= wordWrapLimit ) {
             // split word in 2 parts
@@ -417,99 +457,43 @@ function wordWrapTextIntoRows( text, wordWrapLimit ) {
     return returnWordArray;
 }
 
-
-function wordWrapTextIntoRows2( text, wordWrapLimit ) {
-    // word wrapping
-    let wordWrapArray = [];
-    let wordArray = text.split( " " );
-    let currentRow = wordArray[ 0 ];
-    let currentWord = wordArray[ 0 ];
-
-    // check if current word is too long and needs to be wrapped
-    if( currentWord?.length >= wordWrapLimit ) {
-        currentWord = currentRow.substring( wordWrapLimit );
-        currentRow = currentRow.substring( 0, wordWrapLimit ).trim();
-        wordWrapArray.push( currentRow );
-        currentRow = currentWord;
-    } else {
-        currentWord = wordArray[ 1 ];
-    }
-
-    let wordIndex = 1;
-    while( wordIndex <= wordArray.length ) {
-        if( ! currentWord ) {
-            break;
-        }
-        // check if text has a line break encoded
-        if( currentWord?.includes( "|" ) ) {
-            if( currentRow != "" ) {
-                wordWrapArray.push( currentRow.trim() );
-            }
-            wordIndex ++;
-            currentWord = wordArray[ wordIndex ];
-            currentRow = "";
-            continue;
-        }
-
-        let row = currentRow.trim() + " " + currentWord;
-
-        // check if current word is too long and needs to be wrapped
-        if( currentWord?.length >= wordWrapLimit ) {
-            currentWord = row.substring( wordWrapLimit );
-            currentRow = row.substring( 0, wordWrapLimit ).trim();
-            wordWrapArray.push( currentRow );
-            currentRow = "";
-            continue;
-        }
-
-        // check if current row needs to be wrapped
-        if( row.length < wordWrapLimit ) {
-            currentRow = row;
-            wordIndex ++;
-            currentWord = wordArray[ wordIndex ];
-            continue;
-        }
-
-        // current row is complete, get the next word
-        wordWrapArray.push( currentRow.trim() );
-
-        currentRow = currentWord;
-        wordIndex ++;
-        currentWord = wordArray[ wordIndex ];
-    }
-
-    if( currentRow != "" ) {
-        wordWrapArray.push( currentRow );
-    }
-
-    return wordWrapArray;
-}
-
 function getFullDescription( action ) {
-    let description = action.Parameters.Text;
+    let description = '';
+
+    description += action.Parameters.Text ?? "";
     for( let attribute in action.Parameters ) {
+        description = ( description ?? '' );
         // add each attribute and value
         if( action.Parameters[ attribute ] == action.Parameters.Text ) {
-            description = `${attribute}: ${action.Parameters[ attribute ]}`;
+            description += `${attribute}: ${action.Parameters[ attribute ]}`;
         } else {
             // check if value is another object
             let value = action.Parameters[ attribute ];
             if( typeof value === 'object' ) {
                 if( Array.isArray( value ) ) {
                     value.forEach( innerValue => {
-                        for( let innerAttribute in innerValue ) {
-                            description = ( description ?? '' ) + ` | ${attribute}: ${innerAttribute}: ${innerValue[ innerAttribute ] }`;
-                        }
+                        description += getDescriptionOfStructure( attribute, innerValue );
                     } );
                 } else {
-                    for( let innerAttribute in value ) {
-                        description = ( description ?? '' ) + ` | ${attribute}: ${innerAttribute}: ${value[ innerAttribute ] }`;
-                    }
+                    description += getDescriptionOfStructure( attribute, value );
                 }
             } else {
-                description = ( description ?? '' ) + ` | ${attribute}: ${value}`;
+                description += ` | ${attribute}: ${value}`;
             }
         }
+    }
+    return description;
+}
+
+function getDescriptionOfStructure( attribute, value ) {
+    // expose the values in data structure as plainly as possible
+    let description = '';
+    for( let innerAttribute in value ) {
+        let innerValue = value[ innerAttribute ];
+        if( typeof innerValue === 'object' ) {
+            innerValue = JSON.stringify( innerValue );
+        }
+        description = description + ` | ${attribute}: ${innerAttribute}: ${innerValue}`;
     }
     return description;
 }
@@ -519,7 +503,7 @@ function getNewRect( x, y ) {
     rect.setAttribute( "x", x );
     rect.setAttribute( "y", y );
     rect.setAttribute( "class", "rect" );
-    rect.setAttribute( "width", MAX_WIDTH );
+    rect.setAttribute( "width", MAX_RECT_WIDTH );
     return rect;
 }
 
@@ -540,34 +524,40 @@ function getNewTspan( x, y, textContent ) {
     return tspan;
 }
 
-function getNewLineBetweenRects( srcRectangle, tgtRectangle ) {
+function getCoordinatesBetweenRects( srcRectangle, tgtRectangle ) {
     if( ! tgtRectangle ) {
         tgtRectangle = srcRectangle;
     }
     // determine coordinates of link
-    let x1, y1, x2, y2;
-    const HALF_WIDTH = ( MAX_WIDTH / 2 );
+    let x1, y1, x2, y2, sourceDirection, targetDirection;
+    const HALF_WIDTH = ( MAX_RECT_WIDTH / 2 );
     let halfSrcHeight = ( srcRectangle.height / 2 );
     let halfTgtHeight = ( tgtRectangle.height / 2 );
 
     let verticalOffset = tgtRectangle.y - srcRectangle.y - srcRectangle.height;
-    if( verticalOffset > 15 ) {
+    if( verticalOffset >= 15 ) {
         // src is above tgt, link bottom of src to top of tgt
+        sourceDirection = BOTTOM;
+        targetDirection = TOP;
         x1 = srcRectangle.x + HALF_WIDTH;
         y1 = srcRectangle.y + srcRectangle.height;
         x2 = tgtRectangle.x + HALF_WIDTH;
         y2 = tgtRectangle.y;
     } else {
-        // src is below tgt
+        // src is below tgt or too close to top of tgt
         // check if src is to the right of tgt
-        if( tgtRectangle.x - srcRectangle.x - MAX_WIDTH < 0 ) {
+        if( tgtRectangle.x - srcRectangle.x - MAX_RECT_WIDTH < 0 ) {
             // link top of src to bottom of tgt
+            sourceDirection = TOP;
+            targetDirection = BOTTOM;
             x1 = srcRectangle.x + HALF_WIDTH;
             y1 = srcRectangle.y;
             x2 = tgtRectangle.x + HALF_WIDTH;
             y2 = tgtRectangle.y + tgtRectangle.height;
         } else {
             // src is to the left of tgt, link right of src to left of tgt
+            sourceDirection = RIGHT;
+            targetDirection = LEFT;
             x1 = srcRectangle.x + srcRectangle.width;
             y1 = srcRectangle.y + halfSrcHeight;
             x2 = tgtRectangle.x;
@@ -576,10 +566,10 @@ function getNewLineBetweenRects( srcRectangle, tgtRectangle ) {
     }
     
     // calculate middle point and store it
-    let middleX = parseInt( x1 + ( x2 - x1 ) / 2 );
-    let middleY = parseInt( y1 + ( y2 - y1 ) / 2 );
+    let middleX = parseInt( ( x2 + x1 ) / 2 );
+    let middleY = parseInt( ( y2 + y1 ) / 2 );
     let xDistanceInLetters = Math.max( 5, Math.abs( x2 - x1 ) / 7 );
-    return { x1, y1, x2, y2, middleX, middleY, xDistanceInLetters };
+    return { x1, y1, x2, y2, middleX, middleY, xDistanceInLetters, sourceDirection, targetDirection };
 }
 
 function getNewLineWithCoordinates( coords ) {
@@ -588,6 +578,72 @@ function getNewLineWithCoordinates( coords ) {
     let line = getNewLine( x1, y1, x2, y2 );
     line.setAttribute( "marker-end", "url(#arrow)" );
     return line;
+}
+
+function getNewPolyLineWithCoordinates( coords, countCoords, actionMap ) {
+    let { x1, y1, x2, y2, middleX, middleY, sourceDirection, targetDirection } = coords;
+
+    if( countCoords ) {
+        // apply offset to line so it doesn't overlap as much
+        middleX = middleX + countCoords * OFFSET_DUPLICATE_LINE_X;
+        middleY = middleY + countCoords * OFFSET_DUPLICATE_LINE_Y;
+    }
+
+    let path;
+
+    // determine coordinates of polygon line
+    // which primary direction to go
+
+    if( ( sourceDirection == TOP && targetDirection == BOTTOM ) 
+            || ( sourceDirection == BOTTOM && targetDirection == TOP ) ) {
+        if( countCoords ) {
+            // apply horizontal offset to line so it doesn't overlap as much
+            x1 = x1 + countCoords * OFFSET_DUPLICATE_LINE_X;
+            x2 = x2 + countCoords * OFFSET_DUPLICATE_LINE_X;
+        }
+        path = `${x1},${y1} ${x1},${middleY} ${x2},${middleY} ${x2},${y2}`;
+
+        // TODO:  check each segment against list of rects and change paths around them
+        for( const [ key, action ] of actionMap ) {
+            // if the middle point is inside any rect, "move" it to above the rect
+            if( middleX > action.rectangle.x && middleX < ( action.rectangle.x + action.rectangle.width )
+                    && y1 > action.rectangle.y && y1 < ( action.rectangle.y + action.rectangle.height ) ) {
+                let middleY = action.rectangle.y - 50;
+                path = `${x1},${y1} ${x1},${middleY} ${x2},${middleY} ${x2},${y2}`;
+                coords.middleY = middleY;
+                break;
+            }
+        }
+    }
+
+    if( sourceDirection == RIGHT && targetDirection == LEFT ) {
+        // TODO:  instead of countCoords, use countSource/countTarget to avoid lines going/coming to same spots
+        if( countCoords ) {
+            // apply vertical offset to line so it doesn't overlap as much
+            y1 = y1 + countCoords * OFFSET_DUPLICATE_LINE_Y;
+            y2 = y2 + countCoords * OFFSET_DUPLICATE_LINE_Y;
+        }
+        path = `${x1},${y1} ${middleX},${y1} ${middleX},${y2} ${x2},${y2}`;
+
+        // check each segment against list of rects and change paths around them
+        for( const [ key, action ] of actionMap ) {
+            // if the middle point is inside any rect, "move" it to above the rect
+            if( middleX > action.rectangle.x && middleX < ( action.rectangle.x + action.rectangle.width )
+                    && y1 > action.rectangle.y && y1 < ( action.rectangle.y + action.rectangle.height ) ) {
+                let middleY = action.rectangle.y - 50;
+                path = `${x1},${y1 - 10} ${x1 + 15},${y1 - 10} ${x1 + 15},${middleY} ${x2 - 15},${middleY} ${x2 - 15},${y2 - 10} ${x2},${y2 - 10}`;
+                coords.middleY = middleY;
+                break;
+            }
+        }
+    }
+
+    let polyline = document.createElementNS( SVG_NAMESPACE_URI, "polyline" );
+    polyline.setAttribute( "points", path );
+    polyline.setAttribute( "fill", "none" );
+    polyline.setAttribute( "stroke-width", 3 );
+    polyline.setAttribute( "marker-end", "url(#arrow)" );
+    return polyline;
 }
 
 function getNewLine( x, y, x2, y2 ) {
@@ -600,13 +656,9 @@ function getNewLine( x, y, x2, y2 ) {
     return line;
 }
 
-function load() {
-    console.log( 'load' );
-}
-
 function zoomIn() {
-    console.log( 'zoomIn' );
-    let flowSvg = document.querySelector( "#theSvg" );
+    //console.log( 'zoomIn' );
+    let flowSvg = document.getElementById( "theSvg" );
     let flowStyle = flowSvg.getAttribute( "style" );
     //overflow: scroll; width: 200%;
     let width = flowStyle.match( /overflow: scroll; width: ([\d\.]+)%/ )[ 1 ];
@@ -615,8 +667,8 @@ function zoomIn() {
 }
 
 function zoomOut() {
-    console.log( 'zoomOut' );
-    let flowSvg = document.querySelector( "#theSvg" );
+    //console.log( 'zoomOut' );
+    let flowSvg = document.getElementById( "theSvg" );
     let flowStyle = flowSvg.getAttribute( "style" );
     //overflow: scroll; width: 200%;
     let width = flowStyle.match( /overflow: scroll; width: ([\d\.]+)%/ )[ 1 ];
@@ -649,669 +701,4 @@ function save() {
     document.body.appendChild( downloadLink );
     downloadLink.click();
     document.body.removeChild( downloadLink );
-}
-
-function getFlowDefinition2() {
-    return {
-        "arn": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f/contact-flow/1767e091-750f-43a7-a08d-06d54f35b73f",
-        "contactFlowContent": {
-            "Version": "2019-10-30",
-            "StartAction": "1b40bdee-1cc2-40ea-ad74-01e00b12e108",
-            "Metadata": {
-                "entryPointPosition": {
-                    "x": 69,
-                    "y": 97
-                },
-                "snapToGrid": false,
-                "name": "Sample interruptible queue flow with callback",
-                "description": "Plays looping audio and offers a callback to the customer every thirty seconds",
-                "type": "customerQueue",
-                "status": "published",
-                "hash": "974df37965cb166472d92921cfc88c669ff636a1662f357dd3b4be3dc43c7201",
-                "ActionMetadata": {
-                    "1b40bdee-1cc2-40ea-ad74-01e00b12e108": {
-                        "position": {
-                            "x": 219,
-                            "y": 121
-                        },
-                        "audio": [
-                            {
-                                "id": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f/prompt/0c964ca0-7811-491c-8b4b-ee755beba594",
-                                "text": "CustomerQueue.wav",
-                                "type": "Prompt"
-                            }
-                        ],
-                        "timeoutUnit": {
-                            "display": "Seconds",
-                            "value": "sec"
-                        }
-                    },
-                    "f6ea029e-aaee-418f-b65d-faf2a5594000": {
-                        "position": {
-                            "x": 786,
-                            "y": 519
-                        }
-                    },
-                    "bb25d7fc-cd15-44b6-8427-0e6e0d0358dc": {
-                        "position": {
-                            "x": 956,
-                            "y": 33
-                        }
-                    },
-                    "96f7b261-2bf0-407e-bd5b-346e244eb9a1": {
-                        "position": {
-                            "x": 462,
-                            "y": 67
-                        },
-                        "conditionMetadata": [
-                            {
-                                "id": "2c9f8f96-8843-4358-87ff-ae272657a1c6",
-                                "value": "1"
-                            },
-                            {
-                                "id": "a293ca75-b151-4538-9b9b-4ee39ea18c2f",
-                                "value": "2"
-                            }
-                        ],
-                        "useDynamic": false
-                    },
-                    "ba9f1975-964d-4113-aa61-329f5227fe21": {
-                        "position": {
-                            "x": 1047,
-                            "y": 324
-                        },
-                        "useDynamic": false
-                    },
-                    "2ff07095-d5f5-48e8-9162-908eb7f1fb27": {
-                        "position": {
-                            "x": 712,
-                            "y": 42
-                        },
-                        "useDynamic": false,
-                        "useDynamicForEncryptionKeys": true,
-                        "countryCodePrefix": "+1"
-                    },
-                    "5551df8f-cd35-4160-8ab4-b5d8b4a396c2": {
-                        "position": {
-                            "x": 1650,
-                            "y": 130
-                        }
-                    },
-                    "5a0bb403-5cae-4867-bb3d-f119b9a6c81a": {
-                        "position": {
-                            "x": 1316,
-                            "y": 311
-                        },
-                        "useDynamic": false
-                    },
-                    "ff2c225e-0f66-4a87-bbd6-61746818db49": {
-                        "position": {
-                            "x": 1183,
-                            "y": 55
-                        },
-                        "useDynamic": false
-                    },
-                    "d82a6199-9105-4783-bc41-0bb9792b0c99": {
-                        "position": {
-                            "x": 1402,
-                            "y": 27
-                        },
-                        "useDynamic": false
-                    }
-                }
-            },
-            "Actions": [
-                {
-                    "Identifier": "1b40bdee-1cc2-40ea-ad74-01e00b12e108",
-                    "Parameters": {
-                        "InterruptFrequencySeconds": "30",
-                        "Messages": [
-                            {
-                                "PromptId": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f/prompt/0c964ca0-7811-491c-8b4b-ee755beba594"
-                            }
-                        ]
-                    },
-                    "Transitions": {
-                        "Errors": [],
-                        "Conditions": [
-                            {
-                                "NextAction": "96f7b261-2bf0-407e-bd5b-346e244eb9a1",
-                                "Condition": {
-                                    "Operator": "Equals",
-                                    "Operands": [
-                                        "MessagesInterrupted"
-                                    ]
-                                }
-                            }
-                        ]
-                    },
-                    "Type": "MessageParticipantIteratively"
-                },
-                {
-                    "Identifier": "f6ea029e-aaee-418f-b65d-faf2a5594000",
-                    "Parameters": {},
-                    "Transitions": {},
-                    "Type": "EndFlowExecution"
-                },
-                {
-                    "Identifier": "bb25d7fc-cd15-44b6-8427-0e6e0d0358dc",
-                    "Parameters": {
-                        "CallbackNumber": "$.StoredCustomerInput"
-                    },
-                    "Transitions": {
-                        "NextAction": "ff2c225e-0f66-4a87-bbd6-61746818db49",
-                        "Errors": [
-                            {
-                                "NextAction": "ba9f1975-964d-4113-aa61-329f5227fe21",
-                                "ErrorType": "InvalidCallbackNumber"
-                            },
-                            {
-                                "NextAction": "ba9f1975-964d-4113-aa61-329f5227fe21",
-                                "ErrorType": "CallbackNumberNotDialable"
-                            }
-                        ],
-                        "Conditions": []
-                    },
-                    "Type": "UpdateContactCallbackNumber"
-                },
-                {
-                    "Identifier": "96f7b261-2bf0-407e-bd5b-346e244eb9a1",
-                    "Parameters": {
-                        "Text": "Press 1 if you want to receieve a callback when an agent is available. Press 2 to remain in queue",
-                        "StoreInput": "False",
-                        "InputTimeLimitSeconds": "5"
-                    },
-                    "Transitions": {
-                        "NextAction": "f6ea029e-aaee-418f-b65d-faf2a5594000",
-                        "Errors": [
-                            {
-                                "NextAction": "f6ea029e-aaee-418f-b65d-faf2a5594000",
-                                "ErrorType": "NoMatchingError"
-                            },
-                            {
-                                "NextAction": "f6ea029e-aaee-418f-b65d-faf2a5594000",
-                                "ErrorType": "NoMatchingCondition"
-                            },
-                            {
-                                "NextAction": "f6ea029e-aaee-418f-b65d-faf2a5594000",
-                                "ErrorType": "InputTimeLimitExceeded"
-                            }
-                        ],
-                        "Conditions": [
-                            {
-                                "NextAction": "2ff07095-d5f5-48e8-9162-908eb7f1fb27",
-                                "Condition": {
-                                    "Operator": "Equals",
-                                    "Operands": [
-                                        "1"
-                                    ]
-                                }
-                            },
-                            {
-                                "NextAction": "f6ea029e-aaee-418f-b65d-faf2a5594000",
-                                "Condition": {
-                                    "Operator": "Equals",
-                                    "Operands": [
-                                        "2"
-                                    ]
-                                }
-                            }
-                        ]
-                    },
-                    "Type": "GetParticipantInput"
-                },
-                {
-                    "Identifier": "ba9f1975-964d-4113-aa61-329f5227fe21",
-                    "Parameters": {
-                        "Text": "The number entered is invalid. Please try again."
-                    },
-                    "Transitions": {
-                        "NextAction": "2ff07095-d5f5-48e8-9162-908eb7f1fb27",
-                        "Errors": [],
-                        "Conditions": []
-                    },
-                    "Type": "MessageParticipant"
-                },
-                {
-                    "Identifier": "2ff07095-d5f5-48e8-9162-908eb7f1fb27",
-                    "Parameters": {
-                        "Text": "Enter the number you would like to be called back at.",
-                        "StoreInput": "True",
-                        "InputTimeLimitSeconds": "5",
-                        "InputValidation": {
-                            "PhoneNumberValidation": {
-                                "NumberFormat": "Local",
-                                "CountryCode": "US"
-                            }
-                        }
-                    },
-                    "Transitions": {
-                        "NextAction": "bb25d7fc-cd15-44b6-8427-0e6e0d0358dc",
-                        "Errors": [
-                            {
-                                "NextAction": "ba9f1975-964d-4113-aa61-329f5227fe21",
-                                "ErrorType": "NoMatchingError"
-                            },
-                            {
-                                "NextAction": "ba9f1975-964d-4113-aa61-329f5227fe21",
-                                "ErrorType": "InvalidPhoneNumber"
-                            }
-                        ],
-                        "Conditions": []
-                    },
-                    "Type": "GetParticipantInput"
-                },
-                {
-                    "Identifier": "5551df8f-cd35-4160-8ab4-b5d8b4a396c2",
-                    "Type": "DisconnectParticipant",
-                    "Parameters": {},
-                    "Transitions": {}
-                },
-                {
-                    "Identifier": "5a0bb403-5cae-4867-bb3d-f119b9a6c81a",
-                    "Parameters": {
-                        "Text": "Something went wrong. Goodbye."
-                    },
-                    "Transitions": {
-                        "NextAction": "5551df8f-cd35-4160-8ab4-b5d8b4a396c2",
-                        "Errors": [],
-                        "Conditions": []
-                    },
-                    "Type": "MessageParticipant"
-                },
-                {
-                    "Identifier": "ff2c225e-0f66-4a87-bbd6-61746818db49",
-                    "Parameters": {
-                        "Text": "You will be called back when the next agent is available."
-                    },
-                    "Transitions": {
-                        "NextAction": "d82a6199-9105-4783-bc41-0bb9792b0c99",
-                        "Errors": [],
-                        "Conditions": []
-                    },
-                    "Type": "MessageParticipant"
-                },
-                {
-                    "Identifier": "d82a6199-9105-4783-bc41-0bb9792b0c99",
-                    "Parameters": {
-                        "InitialCallDelaySeconds": "5",
-                        "MaximumConnectionAttempts": "1",
-                        "RetryDelaySeconds": "600"
-                    },
-                    "Transitions": {
-                        "NextAction": "5551df8f-cd35-4160-8ab4-b5d8b4a396c2",
-                        "Errors": [
-                            {
-                                "NextAction": "5a0bb403-5cae-4867-bb3d-f119b9a6c81a",
-                                "ErrorType": "NoMatchingError"
-                            }
-                        ],
-                        "Conditions": []
-                    },
-                    "Type": "CreateCallbackContact"
-                }
-            ]
-        },
-        "contactFlowLifeCycleStatus": "ACTIVE",
-        "contactFlowStatus": "published",
-        "contactFlowType": "customerQueue",
-        "description": "Plays looping audio and offers a callback to the customer every thirty seconds",
-        "isDefault": false,
-        "lastUpdatedDate": 1693519536,
-        "name": "Sample interruptible queue flow with callback",
-        "organization": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f",
-        "organizationArn": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f",
-        "organizationResourceId": "ba1181ba-d526-46af-84b2-4ec3ec91e00f",
-        "resourceArn": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f/contact-flow/1767e091-750f-43a7-a08d-06d54f35b73f",
-        "resourceId": "1767e091-750f-43a7-a08d-06d54f35b73f"
-    };
-}
-
-function getFlowDefinition() {
-    return {
-        "arn": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f/contact-flow/1a85f87a-9a67-4f70-87da-c80e2e70fc61",
-        "contactFlowContent": {
-            "Version": "2019-10-30",
-            "StartAction": "4d36a741-bc87-4035-b3fa-9c8390e687ac",
-            "Metadata": {
-                "entryPointPosition": {
-                    "x": 39,
-                    "y": 15
-                },
-                "snapToGrid": false,
-                "name": "Sample Lambda integration",
-                "description": "Invokes a lambda function to determine information about the user.",
-                "type": "contactFlow",
-                "status": "published",
-                "hash": "909d39914dc5b859e4ac1453125e1ae171d976a0fa59bc061d45daa12508d998",
-                "ActionMetadata": {
-                    "4d36a741-bc87-4035-b3fa-9c8390e687ac": {
-                        "position": {
-                            "x": 193,
-                            "y": 50
-                        },
-                        "useDynamic": false
-                    },
-                    "7eefafd6-402f-4759-967c-b017ef5f3969": {
-                        "position": {
-                            "x": 150,
-                            "y": 245
-                        },
-                        "dynamicMetadata": {},
-                        "useDynamic": false
-                    },
-                    "431f29e2-cca7-44e4-a449-90a38c2d327b": {
-                        "position": {
-                            "x": 927,
-                            "y": 566
-                        },
-                        "useDynamic": false
-                    },
-                    "7329da0c-3dcb-4661-a72e-95b6e841a4a4": {
-                        "position": {
-                            "x": 931,
-                            "y": 361
-                        },
-                        "useDynamic": false
-                    },
-                    "35c77601-311e-4e0b-85a5-883381ac2655": {
-                        "position": {
-                            "x": 688,
-                            "y": 388
-                        },
-                        "conditionMetadata": [
-                            {
-                                "id": "bd69bfb2-3df9-4d40-a16f-726604f9164c",
-                                "operator": {
-                                    "name": "Equals",
-                                    "value": "Equals",
-                                    "shortDisplay": "="
-                                },
-                                "value": "unknown"
-                            }
-                        ]
-                    },
-                    "68f1b094-8c1c-4231-879d-b106e53de281": {
-                        "position": {
-                            "x": 441,
-                            "y": 121
-                        },
-                        "conditionMetadata": [
-                            {
-                                "id": "399633d0-0000-4fd8-b36d-95c76c636ca3",
-                                "operator": {
-                                    "name": "Equals",
-                                    "value": "Equals",
-                                    "shortDisplay": "="
-                                },
-                                "value": "CHAT"
-                            },
-                            {
-                                "id": "78e8f1f1-6b7f-4f4c-a4e5-799781a386ba",
-                                "operator": {
-                                    "name": "Equals",
-                                    "value": "Equals",
-                                    "shortDisplay": "="
-                                },
-                                "value": "TASK"
-                            }
-                        ]
-                    },
-                    "5d737fb6-6df3-4e27-beff-eb3395bada65": {
-                        "position": {
-                            "x": 685,
-                            "y": 37
-                        },
-                        "useDynamic": false
-                    },
-                    "1b9a1e90-a330-450b-85a9-dcad8ef3b045": {
-                        "position": {
-                            "x": 1188,
-                            "y": 73
-                        },
-                        "useDynamic": false
-                    },
-                    "75a15841-1848-42a0-8933-e6baccb5ffaf": {
-                        "position": {
-                            "x": 703.0078125,
-                            "y": 187.015625
-                        }
-                    },
-                    "94cd8c74-9a86-41bd-8fe2-d08bc8f9e41e": {
-                        "position": {
-                            "x": 1209,
-                            "y": 337
-                        },
-                        "useDynamic": false,
-                        "ContactFlow": {
-                            "id": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f/contact-flow/8e56957e-5c43-46cd-950d-571f96d4ded7",
-                            "text": "Sample inbound flow (first contact experience)"
-                        }
-                    },
-                    "31dd3a3e-7d66-4829-9252-8ea344160f5e": {
-                        "position": {
-                            "x": 1462,
-                            "y": 385
-                        },
-                        "useDynamic": false
-                    },
-                    "96f62f74-1905-40cd-acca-714c0782717a": {
-                        "position": {
-                            "x": 1726,
-                            "y": 448
-                        }
-                    }
-                }
-            },
-            "Actions": [
-                {
-                    "Identifier": "4d36a741-bc87-4035-b3fa-9c8390e687ac",
-                    "Parameters": {
-                        "Text": "Now performing a data dip using AWS Lambda. Based on your phone number, we will lookup the state you are calling from if you are on a voice call or tell you a fun fact if you are on chat."
-                    },
-                    "Transitions": {
-                        "NextAction": "7eefafd6-402f-4759-967c-b017ef5f3969",
-                        "Errors": [],
-                        "Conditions": []
-                    },
-                    "Type": "MessageParticipant"
-                },
-                {
-                    "Identifier": "7eefafd6-402f-4759-967c-b017ef5f3969",
-                    "Parameters": {
-                        "LambdaFunctionARN": "arn:aws:lambda:us-east-1:613787477748:function:state-lookup",
-                        "InvocationTimeLimitSeconds": "4"
-                    },
-                    "Transitions": {
-                        "NextAction": "68f1b094-8c1c-4231-879d-b106e53de281",
-                        "Errors": [
-                            {
-                                "NextAction": "431f29e2-cca7-44e4-a449-90a38c2d327b",
-                                "ErrorType": "NoMatchingError"
-                            }
-                        ],
-                        "Conditions": []
-                    },
-                    "Type": "InvokeLambdaFunction"
-                },
-                {
-                    "Identifier": "431f29e2-cca7-44e4-a449-90a38c2d327b",
-                    "Parameters": {
-                        "Text": "Sorry, we failed to find the state for your phone number's area code."
-                    },
-                    "Transitions": {
-                        "NextAction": "1b9a1e90-a330-450b-85a9-dcad8ef3b045",
-                        "Errors": [],
-                        "Conditions": []
-                    },
-                    "Type": "MessageParticipant"
-                },
-                {
-                    "Identifier": "7329da0c-3dcb-4661-a72e-95b6e841a4a4",
-                    "Parameters": {
-                        "Text": "Based on the number you are calling from, your area code is located in $.External.State"
-                    },
-                    "Transitions": {
-                        "NextAction": "1b9a1e90-a330-450b-85a9-dcad8ef3b045",
-                        "Errors": [],
-                        "Conditions": []
-                    },
-                    "Type": "MessageParticipant"
-                },
-                {
-                    "Identifier": "35c77601-311e-4e0b-85a5-883381ac2655",
-                    "Parameters": {
-                        "ComparisonValue": "$.External.State"
-                    },
-                    "Transitions": {
-                        "NextAction": "7329da0c-3dcb-4661-a72e-95b6e841a4a4",
-                        "Errors": [
-                            {
-                                "NextAction": "7329da0c-3dcb-4661-a72e-95b6e841a4a4",
-                                "ErrorType": "NoMatchingCondition"
-                            }
-                        ],
-                        "Conditions": [
-                            {
-                                "NextAction": "431f29e2-cca7-44e4-a449-90a38c2d327b",
-                                "Condition": {
-                                    "Operator": "Equals",
-                                    "Operands": [
-                                        "unknown"
-                                    ]
-                                }
-                            }
-                        ]
-                    },
-                    "Type": "Compare"
-                },
-                {
-                    "Identifier": "68f1b094-8c1c-4231-879d-b106e53de281",
-                    "Parameters": {
-                        "ComparisonValue": "$.Channel"
-                    },
-                    "Transitions": {
-                        "NextAction": "35c77601-311e-4e0b-85a5-883381ac2655",
-                        "Errors": [
-                            {
-                                "NextAction": "35c77601-311e-4e0b-85a5-883381ac2655",
-                                "ErrorType": "NoMatchingCondition"
-                            }
-                        ],
-                        "Conditions": [
-                            {
-                                "NextAction": "5d737fb6-6df3-4e27-beff-eb3395bada65",
-                                "Condition": {
-                                    "Operator": "Equals",
-                                    "Operands": [
-                                        "CHAT"
-                                    ]
-                                }
-                            },
-                            {
-                                "NextAction": "75a15841-1848-42a0-8933-e6baccb5ffaf",
-                                "Condition": {
-                                    "Operator": "Equals",
-                                    "Operands": [
-                                        "TASK"
-                                    ]
-                                }
-                            }
-                        ]
-                    },
-                    "Type": "Compare"
-                },
-                {
-                    "Identifier": "5d737fb6-6df3-4e27-beff-eb3395bada65",
-                    "Parameters": {
-                        "Text": "Here is your fun fact: $.External.Fact"
-                    },
-                    "Transitions": {
-                        "NextAction": "1b9a1e90-a330-450b-85a9-dcad8ef3b045",
-                        "Errors": [],
-                        "Conditions": []
-                    },
-                    "Type": "MessageParticipant"
-                },
-                {
-                    "Identifier": "1b9a1e90-a330-450b-85a9-dcad8ef3b045",
-                    "Parameters": {
-                        "Text": "Now returning you to the main menu."
-                    },
-                    "Transitions": {
-                        "NextAction": "94cd8c74-9a86-41bd-8fe2-d08bc8f9e41e",
-                        "Errors": [],
-                        "Conditions": []
-                    },
-                    "Type": "MessageParticipant"
-                },
-                {
-                    "Identifier": "75a15841-1848-42a0-8933-e6baccb5ffaf",
-                    "Parameters": {
-                        "Attributes": {
-                            "FunFact": "Here is your fun fact: $.External.Fact"
-                        }
-                    },
-                    "Transitions": {
-                        "NextAction": "94cd8c74-9a86-41bd-8fe2-d08bc8f9e41e",
-                        "Errors": [
-                            {
-                                "NextAction": "94cd8c74-9a86-41bd-8fe2-d08bc8f9e41e",
-                                "ErrorType": "NoMatchingError"
-                            }
-                        ],
-                        "Conditions": []
-                    },
-                    "Type": "UpdateContactAttributes"
-                },
-                {
-                    "Identifier": "94cd8c74-9a86-41bd-8fe2-d08bc8f9e41e",
-                    "Parameters": {
-                        "ContactFlowId": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f/contact-flow/8e56957e-5c43-46cd-950d-571f96d4ded7"
-                    },
-                    "Transitions": {
-                        "NextAction": "31dd3a3e-7d66-4829-9252-8ea344160f5e",
-                        "Errors": [
-                            {
-                                "NextAction": "31dd3a3e-7d66-4829-9252-8ea344160f5e",
-                                "ErrorType": "NoMatchingError"
-                            }
-                        ],
-                        "Conditions": []
-                    },
-                    "Type": "TransferToFlow"
-                },
-                {
-                    "Identifier": "31dd3a3e-7d66-4829-9252-8ea344160f5e",
-                    "Parameters": {
-                        "Text": "Failed to transfer back to main flow"
-                    },
-                    "Transitions": {
-                        "NextAction": "96f62f74-1905-40cd-acca-714c0782717a",
-                        "Errors": [],
-                        "Conditions": []
-                    },
-                    "Type": "MessageParticipant"
-                },
-                {
-                    "Identifier": "96f62f74-1905-40cd-acca-714c0782717a",
-                    "Type": "DisconnectParticipant",
-                    "Parameters": {},
-                    "Transitions": {}
-                }
-            ]
-        },
-        "contactFlowLifeCycleStatus": "ACTIVE",
-        "contactFlowStatus": "published",
-        "contactFlowType": "contactFlow",
-        "description": "Invokes a lambda function to determine information about the user.",
-        "isDefault": false,
-        "lastUpdatedDate": 1693519537,
-        "name": "Sample Lambda integration",
-        "organization": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f",
-        "organizationArn": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f",
-        "organizationResourceId": "ba1181ba-d526-46af-84b2-4ec3ec91e00f",
-        "resourceArn": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f/contact-flow/1a85f87a-9a67-4f70-87da-c80e2e70fc61",
-        "resourceId": "1a85f87a-9a67-4f70-87da-c80e2e70fc61"
-    };
 }

@@ -8,9 +8,48 @@ const GETSESSION = "getSession";
 
 let sessionId, flowDefinition;
 
+let handleChanges = function( mutationList, observer ) { 
+    // look for flow designer with canvas
+    let flowDesigner = document.querySelectorAll( "#graph-container DIV" );
+    // look for the Publish button
+    // let publishButton = document.querySelectorAll( "picasa-button[data-testid='publish-button']" );
+    if( ! flowDesigner || flowDesigner.length == 0 ) {
+        return;
+    }
+    // if( flowDesigner.length <= 1 || ! flowDesigner[ 1 ] || flowDesigner[ 1 ].childNodes.length < 1 
+    //         || flowDesigner[ 1 ].childNodes[ 0 ].tagName !== "CANVAS" ) {
+    //     return;
+    // }
+    
+    let terminateOption = document.querySelector( "#flow-designer-layout > div > div > div > div"
+                                        + " > div:nth-child(7) > div > picasa-text[type='body2']" );
+    if( ! terminateOption ) {
+        return;
+    }
+    
+    // skip if extension button is present
+    let toggleFlowButton = document.getElementById( "toggleFlowButton" );
+    if( toggleFlowButton || sessionId ) {
+        return;
+    }
+
+    // console.log( mutationList );
+    getSessionId();
+};
+
+const observer = new MutationObserver( handleChanges );
+const elementToTrack = document.body; //document.querySelector( '.connect-layout-container' );
+if( elementToTrack ) {
+    observer.observe( elementToTrack, { childList: true, subtree: true } );
+}
+
 // only execute event setup if within the right page
 let url = location.href;
 if( url.includes( '/contact-flows/' ) ) {
+    getSessionId();
+}
+
+function getSessionId() {
     // get session from background script
     let getHostMessage = { message: GETSESSION
         , url: location.protocol + '//' + location.host 
@@ -31,8 +70,14 @@ if( url.includes( '/contact-flows/' ) ) {
 function getFlowDefinition( sessionId ) {
     // get flow definition
     let params = new URLSearchParams( location.search );
-    let id = params.get( "id" ); 
-    let endpoint = location.protocol + "//" + location.host + "/contact-flows/api/flows?version=V2&contactFlowArn=" + id;
+    let id = params.get( "id" );
+
+    let endpoint = location.protocol + "//" + location.host
+    if( id.includes( "flow-module" ) ) {
+        endpoint += "/contact-flows/api/flows-module?version=V2&contactFlowModuleId=" + id;
+    } else {
+        endpoint += "/contact-flows/api/flows?version=V2&contactFlowArn=" + id;
+    }
     let request = {
         method: "GET"
         , headers: {
@@ -45,10 +90,11 @@ function getFlowDefinition( sessionId ) {
                     .then( ( data ) => {
                         flowDefinition = data;
 
-                        // console.log( flowDefinition.name );
-                        // console.log( flowDefinition.description );
-                        // console.log( JSON.parse( flowDefinition.contactFlowContent ) );
-                        flowDefinition.contactFlowContent = JSON.parse( flowDefinition.contactFlowContent );
+                        if( flowDefinition.contactFlowContent ) {
+                            flowDefinition.contactFlowContent = JSON.parse( flowDefinition.contactFlowContent );
+                        } else {
+                            flowDefinition.contactFlowContent = JSON.parse( flowDefinition.ContactFlowModuleContent );
+                        }
 
                         prepareForDiagram( flowDefinition );
                     } );
@@ -56,9 +102,9 @@ function getFlowDefinition( sessionId ) {
 
 let instantiationTimer;
 function prepareForDiagram( flowDefinitionParam ) {
-    let publishButton = document.querySelectorAll( "picasa-button[size='small']" );
-    // let publishButton = document.querySelectorAll( "picasa-button[data-testid='publish-button']" );
-    if( ! publishButton || publishButton.length == 0 ) {
+    let flowDesignerLayoutDiv = document.getElementById( "flow-designer-layout" );
+    let helpImproveText = document.querySelectorAll( "picasa-button[size='small']" );
+    if( ! flowDesignerLayoutDiv && ( ! helpImproveText || helpImproveText.length == 0 ) ) {
         // button not created, try again in 2 secs
         instantiationTimer = setTimeout( () => {
             prepareForDiagram( flowDefinitionParam );
@@ -67,19 +113,15 @@ function prepareForDiagram( flowDefinitionParam ) {
     }
     clearTimeout( instantiationTimer );
 
-    publishButton = publishButton[ 0 ];
+    let containerToAddButton = flowDesignerLayoutDiv ?? helpImproveText[ 0 ].parentNode;
 
-    // let viewFlowButton = document.createElement( "picasa-button" );
-    // viewFlowButton.setAttribute( "data-testid", "view-flow-button" );
-    // viewFlowButton.setAttribute( "style", "pointer-events: unset; " );
     let viewFlowInnerButton = document.createElement( "button" );
     viewFlowInnerButton.setAttribute( "id", "toggleFlowButton" );
     viewFlowInnerButton.setAttribute( "type", "button" );
     viewFlowInnerButton.setAttribute( "style", "background-color: blueviolet!important; color: white!important; " );
     viewFlowInnerButton.innerText = "View Flow";
-    // viewFlowButton.appendChild( viewFlowInnerButton );
-    // viewFlowButton.innerText = "View Flow";
-    publishButton.parentNode.insertBefore( viewFlowInnerButton, publishButton );
+    
+    containerToAddButton.insertBefore( viewFlowInnerButton, containerToAddButton.firstChild );
 
     // viewFlowInnerButton.setAttribute( "style", "background-color: blueviolet!important; color: white!important; " );
 
@@ -109,7 +151,7 @@ function showDiagram( flowDefinitionParam ) {
         flowIframe.setAttribute( "id", "flowIframe" );
         flowIframe.style.position = "absolute";
         flowIframe.style.top = "110px";
-        flowIframe.style.left = "50px";
+        flowIframe.style.left = "60px";
         flowIframe.style.zIndex = "999";
         flowIframe.setAttribute( "width", designerLayout.offsetWidth );
         flowIframe.setAttribute( "height", designerLayout.offsetHeight );
@@ -120,7 +162,7 @@ function showDiagram( flowDefinitionParam ) {
         flowIframe.style.display = "block";
     }
 
-    flowIframe.focus();
+    // flowIframe.focus();
 
     chrome.runtime.sendMessage( { flow: flowDefinitionParam } );
 }

@@ -1,5 +1,6 @@
 // set default dimensions
-const SPACE_INCREASE_FACTOR = 1.20;
+const SPACE_INCREASE_FACTOR = 1.25; // from 1.2
+const RECT_PADDING = 0;
 const MAX_RECT_WIDTH = 220;
 const FONT_WIDTH = 6;
 const HEADER_FONT_WIDTH = 9;
@@ -50,6 +51,14 @@ document.getElementById( "flow" ).addEventListener( 'dblclick', function() {
     document.getElementById( "theSvg" ).scrollTo( 0, 1000 );
 } );
 
+// chrome.runtime.onMessage.addListener(
+//     function( request, sender, sendResponse ) {
+//         if( request.flow ) {
+//             setFlow( request.flow );
+//         }
+//     }
+// );
+
 var openFile = function(event) {
     var input = event.target;
   
@@ -92,19 +101,23 @@ function setFlow( flowDefinition ) {
 
     // instantiate SVG element
     const flowSvg = document.createElementNS( SVG_NAMESPACE_URI, "svg" );
+    const flowName = flowDefinition.name ?? flowDefinition.ContactFlowModuleName;
     flowSvg.setAttribute( "id", "theSvg" );
-    flowSvg.setAttribute( "name", flowDefinition.name );
+    flowSvg.setAttribute( "name", flowName );
     flowSvg.setAttribute( "stroke", "darkGray" );
     flowSvg.setAttribute( "style", "overflow: scroll; width: 100%;" );
 
     // add CSS
     const svgCSS = document.createElementNS( SVG_NAMESPACE_URI, "style" );
-    svgCSS.textContent = ".text { font: bold 16px sans-serif; stroke: dimgray; dominant-baseline: middle; text-anchor: left; }"
+    svgCSS.textContent = ".text { font: bold 16px sans-serif; fill: dimgray; stroke: dimgray; dominant-baseline: middle; text-anchor: left; }"
         + ".smallText { font-size: 12px; font-family: sans-serif; text-anchor: middle;  }"
-        + " .tspan { font: normal 12px sans-serif; fill: black; }"
+        + " .tspan { font: normal 12px sans-serif; }"
         + " .rect { fill: whiteSmoke; }"
         + " .headerRect { fill: lightGray; }"
-        + " .title { font: bold 20px sans-serif; }";
+        + " .title { font: bold 20px sans-serif; }"
+        + " .polyline polyline { stroke-width: 3px; fill: none; }"
+        + " .polyline:hover polyline { stroke-width: 5px; }"
+        + " .polyline:hover tspan { font-weight: bold; }";
     flowSvg.appendChild( svgCSS );
 
     // add marker for the arrows
@@ -195,7 +208,9 @@ function setFlow( flowDefinition ) {
             "x": x,
             "y": y,
             "width": MAX_RECT_WIDTH,
-            "height": rectHeight + HEADER_HEIGHT
+            "height": rectHeight + HEADER_HEIGHT, 
+            "x2": x + MAX_RECT_WIDTH, 
+            "y2": y + rectHeight + HEADER_HEIGHT
         };
 
         // update the SVG height to fit all elements so far
@@ -215,12 +230,12 @@ function setFlow( flowDefinition ) {
     } );
 
     // reposition viewBox to encompass all flow elements
-    flowSvg.setAttribute( "viewBox", `${minX - 10} ${minY - 10} ${maxX + MAX_RECT_WIDTH - minX + 20} ${maxY - minY + 20}` );
+    flowSvg.setAttribute( "viewBox", `${minX - 10} ${minY - 50} ${maxX + MAX_RECT_WIDTH - minX + 20} ${maxY - minY + 70}` );
 
     // create centered title
-    let middleTitleX = ( maxX + MAX_RECT_WIDTH - minX - flowDefinition.name.length * 6 * HEADER_FONT_WIDTH ) / 2;
-    let title = getNewText( middleTitleX, 10 );
-    title.textContent = flowDefinition.name;
+    let middleTitleX = minX + ( maxX + MAX_RECT_WIDTH - minX ) / 2;
+    let title = getNewText( middleTitleX, minY - 40 );
+    title.textContent = flowName;
     title.setAttribute( "class", "title" );
     flowSvg.appendChild( title );
 
@@ -228,7 +243,7 @@ function setFlow( flowDefinition ) {
     for( const [ key, action ] of actionMap ) {
         let id = action.Identifier;
         let nextId = action.Transitions.NextAction;
-        let nextIdLineDrawn = false;
+        let nextIdLineAlreadyDrawn = false;
 
         // get coordinates from source element
         let srcRectangle = action.rectangle;
@@ -258,7 +273,7 @@ function setFlow( flowDefinition ) {
                                     let lineColor = ( v.NextAction != nextId ? ERROR_LINE_COLOR : SUCCESS_LINE_COLOR );
                                     line.setAttribute( "stroke", lineColor );
 
-                                    nextIdLineDrawn = ( v.NextAction == nextId );
+                                    nextIdLineAlreadyDrawn = ( v.NextAction == nextId );
 
                                     // set text to middle point of the line
                                     let middleX = coords.middleX + coordsOffset;
@@ -270,10 +285,12 @@ function setFlow( flowDefinition ) {
                                     errorText.setAttribute( "class", "smallText" );
                                     let textColor = ( v.NextAction != nextId ? ERROR_TEXT_COLOR : SUCCESS_TEXT_COLOR );
                                     errorText.setAttribute( "stroke", textColor );
+                                    errorText.setAttribute( "fill", textColor );
 
                                     let g = document.createElementNS( SVG_NAMESPACE_URI, "g" );
                                     g.appendChild( line );
                                     g.appendChild( errorText );
+                                    g.setAttribute( "class", "polyline" );
                                     flowSvg.appendChild( g );
 
                                     // word wrap condition text if line is too short
@@ -319,7 +336,7 @@ function setFlow( flowDefinition ) {
                                     let lineColor = ( v.NextAction != nextId ? NORMAL_LINE_COLOR : SUCCESS_LINE_COLOR );
                                     line.setAttribute( "stroke", lineColor );
 
-                                    nextIdLineDrawn = ( v.NextAction == nextId );
+                                    nextIdLineAlreadyDrawn = ( v.NextAction == nextId );
 
                                     // set text to middle point of the line
                                     let middleX = coords.middleX + coordsOffset;
@@ -330,10 +347,12 @@ function setFlow( flowDefinition ) {
                                     conditionText.setAttribute( "class", "smallText" );
                                     let textColor = ( v.NextAction != nextId ? NORMAL_TEXT_COLOR : SUCCESS_TEXT_COLOR );
                                     conditionText.setAttribute( "stroke", textColor );
+                                    conditionText.setAttribute( "fill", textColor );
 
                                     let g = document.createElementNS( SVG_NAMESPACE_URI, "g" );
                                     g.appendChild( line );
                                     g.appendChild( conditionText );
+                                    g.setAttribute( "class", "polyline" );
                                     flowSvg.appendChild( g );
 
                                     // word wrap condition text if line is too short 
@@ -359,7 +378,7 @@ function setFlow( flowDefinition ) {
             continue;
         }
 
-        if( nextIdLineDrawn ) {
+        if( nextIdLineAlreadyDrawn ) {
             continue;
         }
 
@@ -372,7 +391,10 @@ function setFlow( flowDefinition ) {
         let line = getNewPolyLineWithCoordinates( coords, 0, actionMap );
         // let line = getNewLineWithCoordinates( coords );
         line.setAttribute( "stroke", SUCCESS_LINE_COLOR );
-        flowSvg.appendChild( line );
+        let g = document.createElementNS( SVG_NAMESPACE_URI, "g" );
+        g.appendChild( line );
+        g.setAttribute( "class", "polyline" );
+        flowSvg.appendChild( g );
     }
 }
 
@@ -500,10 +522,10 @@ function getDescriptionOfStructure( attribute, value ) {
 
 function getNewRect( x, y ) {
     let rect = document.createElementNS( SVG_NAMESPACE_URI, "rect" );
-    rect.setAttribute( "x", x );
-    rect.setAttribute( "y", y );
+    rect.setAttribute( "x", x + RECT_PADDING );
+    rect.setAttribute( "y", y + RECT_PADDING );
     rect.setAttribute( "class", "rect" );
-    rect.setAttribute( "width", MAX_RECT_WIDTH );
+    rect.setAttribute( "width", MAX_RECT_WIDTH - RECT_PADDING );
     return rect;
 }
 
@@ -529,20 +551,44 @@ function getCoordinatesBetweenRects( srcRectangle, tgtRectangle ) {
         tgtRectangle = srcRectangle;
     }
     // determine coordinates of link
-    let x1, y1, x2, y2, sourceDirection, targetDirection;
+    let x1, y1, x2, y2, sourceDirection, targetDirection, middleX, middleY;
     const HALF_WIDTH = ( MAX_RECT_WIDTH / 2 );
-    let halfSrcHeight = ( srcRectangle.height / 2 );
-    let halfTgtHeight = ( tgtRectangle.height / 2 );
 
-    let verticalOffset = tgtRectangle.y - srcRectangle.y - srcRectangle.height;
+    let verticalOffset = tgtRectangle.y - srcRectangle.y2;
+    let horizontalOffset = tgtRectangle.x - srcRectangle.x - HALF_WIDTH;
     if( verticalOffset >= 15 ) {
-        // src is above tgt, link bottom of src to top of tgt
+        // src is above tgt, link bottom of src to tgt
         sourceDirection = BOTTOM;
-        targetDirection = TOP;
         x1 = srcRectangle.x + HALF_WIDTH;
-        y1 = srcRectangle.y + srcRectangle.height;
-        x2 = tgtRectangle.x + HALF_WIDTH;
-        y2 = tgtRectangle.y;
+        y1 = srcRectangle.y2;
+
+        // decide where to link tgt
+        if( horizontalOffset >= 15 ) {
+            // if tgt is below but to the right of src, link to the left of tgt
+            targetDirection = LEFT;
+            // point line to the left of tgt
+            x2 = tgtRectangle.x;
+            y2 = tgtRectangle.y + 5;
+            
+            middleX = parseInt( ( x2 + x1 ) / 2 );
+            middleY = y2;
+
+        } else {
+            // if tgt is straight below src, link to the top of tgt
+            targetDirection = TOP;
+            if( x1 >= tgtRectangle.x && x1 <= tgtRectangle.x2 ) {
+                // if line is already above tgt, keep line straight
+                x2 = x1;
+            } else {
+                // point line to the middle of tgt
+                x2 = tgtRectangle.x + HALF_WIDTH;
+            }
+            y2 = tgtRectangle.y;
+            
+            middleX = parseInt( ( x2 + x1 ) / 2 );
+            middleY = parseInt( ( y2 + y1 ) / 2 );
+        }
+
     } else {
         // src is below tgt or too close to top of tgt
         // check if src is to the right of tgt
@@ -552,32 +598,47 @@ function getCoordinatesBetweenRects( srcRectangle, tgtRectangle ) {
             targetDirection = BOTTOM;
             x1 = srcRectangle.x + HALF_WIDTH;
             y1 = srcRectangle.y;
-            x2 = tgtRectangle.x + HALF_WIDTH;
-            y2 = tgtRectangle.y + tgtRectangle.height;
+            if( x1 >= tgtRectangle.x && x1 <= tgtRectangle.x2 ) {
+                // if line is already above tgt, keep line straight
+                x2 = x1;
+            } else {
+                // point line to the middle of tgt
+                x2 = tgtRectangle.x + HALF_WIDTH;
+            }
+            y2 = tgtRectangle.y2;
+
+            middleX = parseInt( ( x2 + x1 ) / 2 );
+            middleY = parseInt( ( y2 + y1 ) / 2 );
+
         } else {
             // src is to the left of tgt, link right of src to left of tgt
             sourceDirection = RIGHT;
             targetDirection = LEFT;
             x1 = srcRectangle.x + srcRectangle.width;
-            y1 = srcRectangle.y + halfSrcHeight;
+            // start line at a height that matchs both rects
+            y1 = Math.min( Math.max( srcRectangle.y + 10, tgtRectangle.y + 5 ), srcRectangle.y2 - 5 );
+            // if( srcRectangle.y + 10 >= tgtRectangle.y && srcRectangle.y + 10 <= tgtRectangle.y2 ) {
+            //     y1 = srcRectangle.y + 10;
+            // } else {
+            //     y1 = srcRectangle.y + ( srcRectangle.height / 2 );
+            // }
             x2 = tgtRectangle.x;
-            y2 = tgtRectangle.y + halfTgtHeight;
+            if( y1 >= tgtRectangle.y && y1 <= tgtRectangle.y2 ) {
+                // if line started already pointing to tgt, keep line straight
+                y2 = y1;
+            } else {
+                // point line to the middle of tgt
+                y2 = tgtRectangle.y + ( tgtRectangle.height / 2 );
+            }
+            
+            middleX = parseInt( ( x2 + x1 ) / 2 );
+            middleY = parseInt( ( y2 + y1 ) / 2 );
         }
     }
     
     // calculate middle point and store it
-    let middleX = parseInt( ( x2 + x1 ) / 2 );
-    let middleY = parseInt( ( y2 + y1 ) / 2 );
     let xDistanceInLetters = Math.max( 5, Math.abs( x2 - x1 ) / 7 );
     return { x1, y1, x2, y2, middleX, middleY, xDistanceInLetters, sourceDirection, targetDirection };
-}
-
-function getNewLineWithCoordinates( coords ) {
-    let { x1, y1, x2, y2 } = coords;
-    // create line with arrow
-    let line = getNewLine( x1, y1, x2, y2 );
-    line.setAttribute( "marker-end", "url(#arrow)" );
-    return line;
 }
 
 function getNewPolyLineWithCoordinates( coords, countCoords, actionMap ) {
@@ -590,24 +651,106 @@ function getNewPolyLineWithCoordinates( coords, countCoords, actionMap ) {
     }
 
     let path;
+    let pathArray = [];
 
     // determine coordinates of polygon line
     // which primary direction to go
 
-    if( ( sourceDirection == TOP && targetDirection == BOTTOM ) 
-            || ( sourceDirection == BOTTOM && targetDirection == TOP ) ) {
-        if( countCoords ) {
-            // apply horizontal offset to line so it doesn't overlap as much
+    // TODO:  make a list of line segments, then check each one against the list of rects
+
+    const ADJUSTMENT = 30;
+
+    // TODO:  instead of countCoords, use countSource/countTarget to avoid lines going/coming to same spots
+    if( countCoords ) {
+        // apply horizontal offset to line so it doesn't overlap as much
+        if( sourceDirection == TOP || sourceDirection == BOTTOM ) {
             x1 = x1 + countCoords * OFFSET_DUPLICATE_LINE_X;
+        }
+        if( targetDirection == TOP || targetDirection == BOTTOM ) {
             x2 = x2 + countCoords * OFFSET_DUPLICATE_LINE_X;
         }
+        
+        // apply vertical offset to line so it doesn't overlap as much
+        if( sourceDirection == RIGHT ) {
+            y1 = y1 + countCoords * OFFSET_DUPLICATE_LINE_Y;
+        }
+        if( targetDirection == LEFT ) {
+            y2 = y2 + countCoords * OFFSET_DUPLICATE_LINE_Y;
+        }
+    }
+
+    if( ( sourceDirection == TOP && targetDirection == BOTTOM ) 
+            || ( sourceDirection == BOTTOM && targetDirection == TOP ) ) {
+
+        // const OFFSET_STUB = 15;
+        // const ADJUSTMENT = 30;
+        // pathArray = [ { x1: x1, y1: y1 + OFFSET_STUB }
+        //             , { x1: x1, y1: middleY          }
+        //             , { x1: x2, y1: middleY          }
+        //             , { x1: x2, y1: y2 - OFFSET_STUB } ];
+        // // check each segment against list of rects and change paths around them
+        // for( const [ key, action ] of actionMap ) {
+        //     let rectX1 = action.rectangle.x;
+        //     let rectX2 = action.rectangle.x + action.rectangle.width;
+        //     let rectY1 = action.rectangle.y;
+        //     let rectY2 = action.rectangle.y2;
+        //     for( let i = 0; i < pathArray.length - 1; i++ ) {
+        //         let segmentStart = pathArray[ i ];
+        //         let segmentEnd = pathArray[ i + 1 ];
+
+        //         // check if segment is vertical
+        //         if( segmentStart.x1 == segmentEnd.x1 ) {
+        //             // skip if segment is already outside rect horizontally
+        //             if( segmentStart.x1 < rectX1 || segmentStart.x1 > rectX2 ) {
+        //                 continue;
+        //             }
+
+        //             // segment is within rect horizontally
+        //             // check if segment intersects with rect vertically
+        //             let segmentCrossesRectVertically = ( segmentStart.y1 <= rectY1 && segmentEnd.y1 >= rectY2 );
+        //             let segmentStartsWithinRect = ( segmentStart.y1 >= rectY1 && segmentStart.y1 <= rectY2 );
+        //             let segmentEndsWithinRect = ( segmentEnd.y1 >= rectY1 && segmentEnd.y1 <= rectY2 );
+        //             if( segmentCrossesRectVertically || segmentStartsWithinRect || segmentEndsWithinRect ) {
+        //                 // move segments horizontally 50 pixels after rect
+        //                 segmentStart.x1 += ADJUSTMENT;
+        //                 segmentEnd.x1 += ADJUSTMENT;
+        //                 segmentEnd.x1 += ADJUSTMENT;
+        //             }
+
+        //         } else {
+        //             // segment is horizontal
+        //             // skip if segment is already outside rect vertically
+        //             if( segmentStart.y1 < rectY1 || segmentStart.y1 > rectY2 ) {
+        //                 continue;
+        //             }
+
+        //             // segment is within rect vertically
+        //             // check if segment intersects with rect horizontally
+        //             let segmentCrossesRectHorizontally = ( segmentStart.x1 <= rectX1 && segmentEnd.x1 >= rectX2 );
+        //             let segmentStartsWithinRect = ( segmentStart.x1 >= rectX1 && segmentStart.x1 <= rectX2 );
+        //             let segmentEndsWithinRect = ( segmentEnd.x1 >= rectX1 && segmentEnd.x1 <= rectX2 );
+        //             if( segmentCrossesRectHorizontally || segmentStartsWithinRect || segmentEndsWithinRect ) {
+        //                 // move segments vertically 50 pixels before rect
+        //                 segmentStart.y1 -= ADJUSTMENT;
+        //                 segmentEnd.y1 -= ADJUSTMENT;
+        //                 segmentEnd.y1 -= ADJUSTMENT;
+        //             }
+        //         }
+        //     }
+        // }
+
+        // path = pathArray.reduce( ( thePath, segment ) => {
+        //     return thePath + `${segment.x1},${segment.y1} `
+        // }, '' );
+        // path = `${x1},${y1} ${path}${x2},${y2}`;
+
         path = `${x1},${y1} ${x1},${middleY} ${x2},${middleY} ${x2},${y2}`;
 
         // TODO:  check each segment against list of rects and change paths around them
         for( const [ key, action ] of actionMap ) {
             // if the middle point is inside any rect, "move" it to above the rect
-            if( middleX > action.rectangle.x && middleX < ( action.rectangle.x + action.rectangle.width )
-                    && y1 > action.rectangle.y && y1 < ( action.rectangle.y + action.rectangle.height ) ) {
+            if( middleX > action.rectangle.x && middleX < action.rectangle.x2
+                    && y1 > action.rectangle.y && y1 < action.rectangle.y2 ) {
                 let middleY = action.rectangle.y - 50;
                 path = `${x1},${y1} ${x1},${middleY} ${x2},${middleY} ${x2},${y2}`;
                 coords.middleY = middleY;
@@ -616,20 +759,30 @@ function getNewPolyLineWithCoordinates( coords, countCoords, actionMap ) {
         }
     }
 
+    if( sourceDirection == BOTTOM && targetDirection == LEFT ) {
+        path = `${x1},${y1} ${x1},${y2} ${x2},${y2}`;
+
+        // // check each segment against list of rects and change paths around them
+        // for( const [ key, action ] of actionMap ) {
+        //     // if the middle point is inside any rect, "move" it to above the rect
+        //     if( middleX > action.rectangle.x && middleX < action.rectangle.x2
+        //             && y1 > action.rectangle.y && y1 < action.rectangle.y2 ) {
+        //         let middleY = action.rectangle.y - 50;
+        //         path = `${x1},${y1 - 10} ${x1 + 15},${y1 - 10} ${x1 + 15},${middleY} ${x2 - 15},${middleY} ${x2 - 15},${y2 - 10} ${x2},${y2 - 10}`;
+        //         coords.middleY = middleY;
+        //         break;
+        //     }
+        // }
+    }
+
     if( sourceDirection == RIGHT && targetDirection == LEFT ) {
-        // TODO:  instead of countCoords, use countSource/countTarget to avoid lines going/coming to same spots
-        if( countCoords ) {
-            // apply vertical offset to line so it doesn't overlap as much
-            y1 = y1 + countCoords * OFFSET_DUPLICATE_LINE_Y;
-            y2 = y2 + countCoords * OFFSET_DUPLICATE_LINE_Y;
-        }
         path = `${x1},${y1} ${middleX},${y1} ${middleX},${y2} ${x2},${y2}`;
 
         // check each segment against list of rects and change paths around them
         for( const [ key, action ] of actionMap ) {
             // if the middle point is inside any rect, "move" it to above the rect
-            if( middleX > action.rectangle.x && middleX < ( action.rectangle.x + action.rectangle.width )
-                    && y1 > action.rectangle.y && y1 < ( action.rectangle.y + action.rectangle.height ) ) {
+            if( middleX > action.rectangle.x && middleX < action.rectangle.x2
+                    && y1 > action.rectangle.y && y1 < action.rectangle.y2 ) {
                 let middleY = action.rectangle.y - 50;
                 path = `${x1},${y1 - 10} ${x1 + 15},${y1 - 10} ${x1 + 15},${middleY} ${x2 - 15},${middleY} ${x2 - 15},${y2 - 10} ${x2},${y2 - 10}`;
                 coords.middleY = middleY;
@@ -640,10 +793,16 @@ function getNewPolyLineWithCoordinates( coords, countCoords, actionMap ) {
 
     let polyline = document.createElementNS( SVG_NAMESPACE_URI, "polyline" );
     polyline.setAttribute( "points", path );
-    polyline.setAttribute( "fill", "none" );
-    polyline.setAttribute( "stroke-width", 3 );
     polyline.setAttribute( "marker-end", "url(#arrow)" );
     return polyline;
+}
+
+function getNewLineWithCoordinates( coords ) {
+    let { x1, y1, x2, y2 } = coords;
+    // create line with arrow
+    let line = getNewLine( x1, y1, x2, y2 );
+    line.setAttribute( "marker-end", "url(#arrow)" );
+    return line;
 }
 
 function getNewLine( x, y, x2, y2 ) {

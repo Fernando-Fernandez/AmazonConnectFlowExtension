@@ -1,0 +1,415 @@
+{
+    "ContactFlowModuleContent": "{\"Version\":\"2019-10-30\",\"StartAction\":\"e3c9835e-ff49-4c43-95b8-3987354a13d8\",\"Metadata\":{\"entryPointPosition\":{\"x\":2818.4,\"y\":2872},\"ActionMetadata\":{\"eb7d682c-cebd-44eb-835d-abacff7ea16e\":{\"position\":{\"x\":4245.6,\"y\":3068.8},\"parameters\":{\"Attributes\":{\"lexIntent\":{\"useDynamic\":true}}},\"dynamicParams\":[\"lexIntent\"]},\"4b05c51a-0efe-4d09-8ffd-6fdf8f417213\":{\"position\":{\"x\":4508.8,\"y\":2984.8},\"dynamicParams\":[]},\"91d8f2c2-1050-4dc3-912d-ae666199465a\":{\"position\":{\"x\":4762.4,\"y\":2990.4}},\"e3c9835e-ff49-4c43-95b8-3987354a13d8\":{\"position\":{\"x\":3073.6,\"y\":2864},\"dynamicParams\":[]},\"2745a9e8-4216-4dde-8a64-7ce5209d5c3f\":{\"position\":{\"x\":4243.2,\"y\":2867.2},\"dynamicParams\":[]},\"a351899b-74f4-4199-9cc9-ef4946d262d6\":{\"position\":{\"x\":4247.2,\"y\":3267.2},\"dynamicParams\":[]},\"bde006e3-5cd5-4ded-8dd9-1b63ac233d3e\":{\"position\":{\"x\":4007.2,\"y\":2868},\"conditions\":[],\"conditionMetadata\":[{\"id\":\"1aee1194-d781-42e3-9d47-e33c735ad17b\",\"operator\":{\"name\":\"Equals\",\"value\":\"Equals\",\"shortDisplay\":\"=\"},\"value\":\"noInput\"},{\"id\":\"1c67f75b-3c2d-43b6-97f4-71e678a86e80\",\"operator\":{\"name\":\"Equals\",\"value\":\"Equals\",\"shortDisplay\":\"=\"},\"value\":\"noMatch\"}]},\"Get dialogState Config\":{\"position\":{\"x\":3311.2,\"y\":2864.8},\"isFriendlyName\":true,\"parameters\":{\"LambdaFunctionARN\":{\"displayName\":\"aaa_dev_us-west-2_config_retrieval\"},\"LambdaInvocationAttributes\":{\"indexing\":{\"useDynamic\":true}}},\"dynamicMetadata\":{\"typing\":false,\"indexing\":true,\"query\":false}},\"ce1b63ff-22d8-467a-baeb-244dc4fabde7\":{\"position\":{\"x\":3607.2,\"y\":2860},\"parameters\":{\"SSML\":{\"useDynamic\":true},\"LexV2Bot\":{\"AliasArn\":{\"displayName\":\"active\",\"useLexBotDropdown\":true,\"lexV2BotName\":\"slot-fulfillment\"}},\"LexSessionAttributes\":{\"x-amz-lex:allow-interrupt:*:*\":{\"useDynamic\":true},\"x-amz-lex:audio:max-length-ms:*:*\":{\"useDynamic\":true},\"x-amz-lex:audio:start-timeout-ms:*:*\":{\"useDynamic\":true},\"supported_intents\":{\"useDynamic\":true},\"required_slots\":{\"useDynamic\":true},\"optional_slots\":{\"useDynamic\":true},\"dialog_name\":{\"useDynamic\":true},\"retry_prompt_1\":{\"useDynamic\":true},\"retry_prompt_2\":{\"useDynamic\":true},\"retry_prompt_3\":{\"useDynamic\":true}}},\"dynamicMetadata\":{\"x-amz-lex:allow-interrupt:*:*\":true,\"x-amz-lex:audio:max-length-ms:*:*\":true,\"x-amz-lex:audio:start-timeout-ms:*:*\":true,\"supported_intents\":true,\"required_slots\":true,\"optional_slots\":true,\"dialog_name\":true,\"retry_prompt_1\":true,\"retry_prompt_2\":true,\"retry_prompt_3\":true},\"useLexBotDropdown\":true,\"lexV2BotName\":\"slot-fulfillment\",\"lexV2BotAliasName\":\"active\",\"useDynamic\":true,\"conditionMetadata\":[{\"id\":\"95abbdba-76a3-419b-afb7-ab5303363455\",\"operator\":{\"name\":\"Equals\",\"value\":\"Equals\",\"shortDisplay\":\"=\"},\"value\":\"agent\"}]}},\"Annotations\":[]},\"Actions\":[{\"Parameters\":{\"Attributes\":{\"lexIntent\":\"$.Lex.SessionAttributes.lexIntent\"},\"TargetContact\":\"Current\"},\"Identifier\":\"eb7d682c-cebd-44eb-835d-abacff7ea16e\",\"Type\":\"UpdateContactAttributes\",\"Transitions\":{\"NextAction\":\"4b05c51a-0efe-4d09-8ffd-6fdf8f417213\",\"Errors\":[{\"NextAction\":\"4b05c51a-0efe-4d09-8ffd-6fdf8f417213\",\"ErrorType\":\"NoMatchingError\"}]}},{\"Parameters\":{\"Attributes\":{\"IVR_Trail\":\"$.Attributes.IVR_Trail~$.Attributes.lexIntent\",\"IVR_Termination\":\"$.Attributes.configRef~$.Attributes.lexIntent\"},\"TargetContact\":\"Current\"},\"Identifier\":\"4b05c51a-0efe-4d09-8ffd-6fdf8f417213\",\"Type\":\"UpdateContactAttributes\",\"Transitions\":{\"NextAction\":\"91d8f2c2-1050-4dc3-912d-ae666199465a\",\"Errors\":[{\"NextAction\":\"91d8f2c2-1050-4dc3-912d-ae666199465a\",\"ErrorType\":\"NoMatchingError\"}]}},{\"Parameters\":{},\"Identifier\":\"91d8f2c2-1050-4dc3-912d-ae666199465a\",\"Type\":\"EndFlowModuleExecution\",\"Transitions\":{}},{\"Parameters\":{\"Attributes\":{\"IVR_Trail\":\"$.Attributes.IVR_Trail,$.Attributes.configRef\",\"IVR_Termination\":\"$.Attributes.configRef\"},\"TargetContact\":\"Current\"},\"Identifier\":\"e3c9835e-ff49-4c43-95b8-3987354a13d8\",\"Type\":\"UpdateContactAttributes\",\"Transitions\":{\"NextAction\":\"Get dialogState Config\",\"Errors\":[{\"NextAction\":\"Get dialogState Config\",\"ErrorType\":\"NoMatchingError\"}]}},{\"Parameters\":{\"Attributes\":{\"lexIntent\":\"fallback\"},\"TargetContact\":\"Current\"},\"Identifier\":\"2745a9e8-4216-4dde-8a64-7ce5209d5c3f\",\"Type\":\"UpdateContactAttributes\",\"Transitions\":{\"NextAction\":\"4b05c51a-0efe-4d09-8ffd-6fdf8f417213\",\"Errors\":[{\"NextAction\":\"4b05c51a-0efe-4d09-8ffd-6fdf8f417213\",\"ErrorType\":\"NoMatchingError\"}]}},{\"Parameters\":{\"Attributes\":{\"lexIntent\":\"agent\"},\"TargetContact\":\"Current\"},\"Identifier\":\"a351899b-74f4-4199-9cc9-ef4946d262d6\",\"Type\":\"UpdateContactAttributes\",\"Transitions\":{\"NextAction\":\"4b05c51a-0efe-4d09-8ffd-6fdf8f417213\",\"Errors\":[{\"NextAction\":\"4b05c51a-0efe-4d09-8ffd-6fdf8f417213\",\"ErrorType\":\"NoMatchingError\"}]}},{\"Parameters\":{\"ComparisonValue\":\"$.Lex.SessionAttributes.lexIntent\"},\"Identifier\":\"bde006e3-5cd5-4ded-8dd9-1b63ac233d3e\",\"Type\":\"Compare\",\"Transitions\":{\"NextAction\":\"eb7d682c-cebd-44eb-835d-abacff7ea16e\",\"Conditions\":[{\"NextAction\":\"2745a9e8-4216-4dde-8a64-7ce5209d5c3f\",\"Condition\":{\"Operator\":\"Equals\",\"Operands\":[\"noInput\"]}},{\"NextAction\":\"2745a9e8-4216-4dde-8a64-7ce5209d5c3f\",\"Condition\":{\"Operator\":\"Equals\",\"Operands\":[\"noMatch\"]}}],\"Errors\":[{\"NextAction\":\"eb7d682c-cebd-44eb-835d-abacff7ea16e\",\"ErrorType\":\"NoMatchingCondition\"}]}},{\"Parameters\":{\"LambdaFunctionARN\":\"arn:aws:lambda:us-west-2:162798700688:function:aaa_dev_us-west-2_config_retrieval\",\"InvocationTimeLimitSeconds\":\"8\",\"LambdaInvocationAttributes\":{\"typing\":\"dialogState\",\"indexing\":\"$.Attributes.configRef\",\"query\":\"equals\"},\"ResponseValidation\":{\"ResponseType\":\"JSON\"}},\"Identifier\":\"Get dialogState Config\",\"Type\":\"InvokeLambdaFunction\",\"Transitions\":{\"NextAction\":\"ce1b63ff-22d8-467a-baeb-244dc4fabde7\",\"Errors\":[{\"NextAction\":\"ce1b63ff-22d8-467a-baeb-244dc4fabde7\",\"ErrorType\":\"NoMatchingError\"}]}},{\"Parameters\":{\"SSML\":\"$.External.initial_prompt\",\"LexV2Bot\":{\"AliasArn\":\"arn:aws:lex:us-west-2:162798700688:bot-alias/2I68YEEDTS/KMRZT6MUTB\"},\"LexSessionAttributes\":{\"x-amz-lex:allow-interrupt:*:*\":\"$.External.lex_interrupt\",\"x-amz-lex:audio:max-length-ms:*:*\":\"$.External.lex_max_utterance_length\",\"x-amz-lex:audio:start-timeout-ms:*:*\":\"$.External.lex_voice_timeout\",\"supported_intents\":\"$.External.supported_intents\",\"required_slots\":\"$.External.required_slots\",\"optional_slots\":\"$.External.optional_slots\",\"dialog_name\":\"$.External.dialog_name\",\"retry_prompt_1\":\"$.External.retry_prompt_1\",\"retry_prompt_2\":\"$.External.retry_prompt_2\",\"retry_prompt_3\":\"$.External.retry_prompt_3\"}},\"Identifier\":\"ce1b63ff-22d8-467a-baeb-244dc4fabde7\",\"Type\":\"ConnectParticipantWithLexBot\",\"Transitions\":{\"NextAction\":\"2745a9e8-4216-4dde-8a64-7ce5209d5c3f\",\"Conditions\":[{\"NextAction\":\"a351899b-74f4-4199-9cc9-ef4946d262d6\",\"Condition\":{\"Operator\":\"Equals\",\"Operands\":[\"agent\"]}}],\"Errors\":[{\"NextAction\":\"bde006e3-5cd5-4ded-8dd9-1b63ac233d3e\",\"ErrorType\":\"NoMatchingCondition\"},{\"NextAction\":\"2745a9e8-4216-4dde-8a64-7ce5209d5c3f\",\"ErrorType\":\"NoMatchingError\"}]}}],\"Settings\":{\"InputParameters\":[],\"OutputParameters\":[],\"Transitions\":[]}}",
+    "ContactFlowModuleDescription": null,
+    "ContactFlowModuleId": "8f8ddee4-b7de-40db-b1cc-6cb3f8ca4552",
+    "ContactFlowModuleName": "AAA_Lex_Slot_Fulfillment",
+    "ContactFlowModuleState": "active",
+    "ContactFlowModuleStatus": "published",
+    "InstanceId": "arn:aws:connect:us-west-2:162798700688:instance/2035f76c-ec9e-4819-8edc-a8b4df501747",
+    "contactFlowContent": {
+        "Version": "2019-10-30",
+        "StartAction": "e3c9835e-ff49-4c43-95b8-3987354a13d8",
+        "Metadata": {
+            "entryPointPosition": {
+                "x": 2818.4,
+                "y": 2872
+            },
+            "ActionMetadata": {
+                "eb7d682c-cebd-44eb-835d-abacff7ea16e": {
+                    "position": {
+                        "x": 4245.6,
+                        "y": 3068.8
+                    },
+                    "parameters": {
+                        "Attributes": {
+                            "lexIntent": {
+                                "useDynamic": true
+                            }
+                        }
+                    },
+                    "dynamicParams": [
+                        "lexIntent"
+                    ]
+                },
+                "4b05c51a-0efe-4d09-8ffd-6fdf8f417213": {
+                    "position": {
+                        "x": 4508.8,
+                        "y": 2984.8
+                    },
+                    "dynamicParams": []
+                },
+                "91d8f2c2-1050-4dc3-912d-ae666199465a": {
+                    "position": {
+                        "x": 4762.4,
+                        "y": 2990.4
+                    }
+                },
+                "e3c9835e-ff49-4c43-95b8-3987354a13d8": {
+                    "position": {
+                        "x": 3073.6,
+                        "y": 2864
+                    },
+                    "dynamicParams": []
+                },
+                "2745a9e8-4216-4dde-8a64-7ce5209d5c3f": {
+                    "position": {
+                        "x": 4243.2,
+                        "y": 2867.2
+                    },
+                    "dynamicParams": []
+                },
+                "a351899b-74f4-4199-9cc9-ef4946d262d6": {
+                    "position": {
+                        "x": 4247.2,
+                        "y": 3267.2
+                    },
+                    "dynamicParams": []
+                },
+                "bde006e3-5cd5-4ded-8dd9-1b63ac233d3e": {
+                    "position": {
+                        "x": 4007.2,
+                        "y": 2868
+                    },
+                    "conditions": [],
+                    "conditionMetadata": [
+                        {
+                            "id": "1aee1194-d781-42e3-9d47-e33c735ad17b",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "noInput"
+                        },
+                        {
+                            "id": "1c67f75b-3c2d-43b6-97f4-71e678a86e80",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "noMatch"
+                        }
+                    ]
+                },
+                "Get dialogState Config": {
+                    "position": {
+                        "x": 3311.2,
+                        "y": 2864.8
+                    },
+                    "isFriendlyName": true,
+                    "parameters": {
+                        "LambdaFunctionARN": {
+                            "displayName": "aaa_dev_us-west-2_config_retrieval"
+                        },
+                        "LambdaInvocationAttributes": {
+                            "indexing": {
+                                "useDynamic": true
+                            }
+                        }
+                    },
+                    "dynamicMetadata": {
+                        "typing": false,
+                        "indexing": true,
+                        "query": false
+                    }
+                },
+                "ce1b63ff-22d8-467a-baeb-244dc4fabde7": {
+                    "position": {
+                        "x": 3607.2,
+                        "y": 2860
+                    },
+                    "parameters": {
+                        "SSML": {
+                            "useDynamic": true
+                        },
+                        "LexV2Bot": {
+                            "AliasArn": {
+                                "displayName": "active",
+                                "useLexBotDropdown": true,
+                                "lexV2BotName": "slot-fulfillment"
+                            }
+                        },
+                        "LexSessionAttributes": {
+                            "x-amz-lex:allow-interrupt:*:*": {
+                                "useDynamic": true
+                            },
+                            "x-amz-lex:audio:max-length-ms:*:*": {
+                                "useDynamic": true
+                            },
+                            "x-amz-lex:audio:start-timeout-ms:*:*": {
+                                "useDynamic": true
+                            },
+                            "supported_intents": {
+                                "useDynamic": true
+                            },
+                            "required_slots": {
+                                "useDynamic": true
+                            },
+                            "optional_slots": {
+                                "useDynamic": true
+                            },
+                            "dialog_name": {
+                                "useDynamic": true
+                            },
+                            "retry_prompt_1": {
+                                "useDynamic": true
+                            },
+                            "retry_prompt_2": {
+                                "useDynamic": true
+                            },
+                            "retry_prompt_3": {
+                                "useDynamic": true
+                            }
+                        }
+                    },
+                    "dynamicMetadata": {
+                        "x-amz-lex:allow-interrupt:*:*": true,
+                        "x-amz-lex:audio:max-length-ms:*:*": true,
+                        "x-amz-lex:audio:start-timeout-ms:*:*": true,
+                        "supported_intents": true,
+                        "required_slots": true,
+                        "optional_slots": true,
+                        "dialog_name": true,
+                        "retry_prompt_1": true,
+                        "retry_prompt_2": true,
+                        "retry_prompt_3": true
+                    },
+                    "useLexBotDropdown": true,
+                    "lexV2BotName": "slot-fulfillment",
+                    "lexV2BotAliasName": "active",
+                    "useDynamic": true,
+                    "conditionMetadata": [
+                        {
+                            "id": "95abbdba-76a3-419b-afb7-ab5303363455",
+                            "operator": {
+                                "name": "Equals",
+                                "value": "Equals",
+                                "shortDisplay": "="
+                            },
+                            "value": "agent"
+                        }
+                    ]
+                }
+            },
+            "Annotations": []
+        },
+        "Actions": [
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "lexIntent": "$.Lex.SessionAttributes.lexIntent"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "eb7d682c-cebd-44eb-835d-abacff7ea16e",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "4b05c51a-0efe-4d09-8ffd-6fdf8f417213",
+                    "Errors": [
+                        {
+                            "NextAction": "4b05c51a-0efe-4d09-8ffd-6fdf8f417213",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "IVR_Trail": "$.Attributes.IVR_Trail~$.Attributes.lexIntent",
+                        "IVR_Termination": "$.Attributes.configRef~$.Attributes.lexIntent"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "4b05c51a-0efe-4d09-8ffd-6fdf8f417213",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "91d8f2c2-1050-4dc3-912d-ae666199465a",
+                    "Errors": [
+                        {
+                            "NextAction": "91d8f2c2-1050-4dc3-912d-ae666199465a",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {},
+                "Identifier": "91d8f2c2-1050-4dc3-912d-ae666199465a",
+                "Type": "EndFlowModuleExecution",
+                "Transitions": {}
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "IVR_Trail": "$.Attributes.IVR_Trail,$.Attributes.configRef",
+                        "IVR_Termination": "$.Attributes.configRef"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "e3c9835e-ff49-4c43-95b8-3987354a13d8",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "Get dialogState Config",
+                    "Errors": [
+                        {
+                            "NextAction": "Get dialogState Config",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "lexIntent": "fallback"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "2745a9e8-4216-4dde-8a64-7ce5209d5c3f",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "4b05c51a-0efe-4d09-8ffd-6fdf8f417213",
+                    "Errors": [
+                        {
+                            "NextAction": "4b05c51a-0efe-4d09-8ffd-6fdf8f417213",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "Attributes": {
+                        "lexIntent": "agent"
+                    },
+                    "TargetContact": "Current"
+                },
+                "Identifier": "a351899b-74f4-4199-9cc9-ef4946d262d6",
+                "Type": "UpdateContactAttributes",
+                "Transitions": {
+                    "NextAction": "4b05c51a-0efe-4d09-8ffd-6fdf8f417213",
+                    "Errors": [
+                        {
+                            "NextAction": "4b05c51a-0efe-4d09-8ffd-6fdf8f417213",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "ComparisonValue": "$.Lex.SessionAttributes.lexIntent"
+                },
+                "Identifier": "bde006e3-5cd5-4ded-8dd9-1b63ac233d3e",
+                "Type": "Compare",
+                "Transitions": {
+                    "NextAction": "eb7d682c-cebd-44eb-835d-abacff7ea16e",
+                    "Conditions": [
+                        {
+                            "NextAction": "2745a9e8-4216-4dde-8a64-7ce5209d5c3f",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "noInput"
+                                ]
+                            }
+                        },
+                        {
+                            "NextAction": "2745a9e8-4216-4dde-8a64-7ce5209d5c3f",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "noMatch"
+                                ]
+                            }
+                        }
+                    ],
+                    "Errors": [
+                        {
+                            "NextAction": "eb7d682c-cebd-44eb-835d-abacff7ea16e",
+                            "ErrorType": "NoMatchingCondition"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "LambdaFunctionARN": "arn:aws:lambda:us-west-2:162798700688:function:aaa_dev_us-west-2_config_retrieval",
+                    "InvocationTimeLimitSeconds": "8",
+                    "LambdaInvocationAttributes": {
+                        "typing": "dialogState",
+                        "indexing": "$.Attributes.configRef",
+                        "query": "equals"
+                    },
+                    "ResponseValidation": {
+                        "ResponseType": "JSON"
+                    }
+                },
+                "Identifier": "Get dialogState Config",
+                "Type": "InvokeLambdaFunction",
+                "Transitions": {
+                    "NextAction": "ce1b63ff-22d8-467a-baeb-244dc4fabde7",
+                    "Errors": [
+                        {
+                            "NextAction": "ce1b63ff-22d8-467a-baeb-244dc4fabde7",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            },
+            {
+                "Parameters": {
+                    "SSML": "$.External.initial_prompt",
+                    "LexV2Bot": {
+                        "AliasArn": "arn:aws:lex:us-west-2:162798700688:bot-alias/2I68YEEDTS/KMRZT6MUTB"
+                    },
+                    "LexSessionAttributes": {
+                        "x-amz-lex:allow-interrupt:*:*": "$.External.lex_interrupt",
+                        "x-amz-lex:audio:max-length-ms:*:*": "$.External.lex_max_utterance_length",
+                        "x-amz-lex:audio:start-timeout-ms:*:*": "$.External.lex_voice_timeout",
+                        "supported_intents": "$.External.supported_intents",
+                        "required_slots": "$.External.required_slots",
+                        "optional_slots": "$.External.optional_slots",
+                        "dialog_name": "$.External.dialog_name",
+                        "retry_prompt_1": "$.External.retry_prompt_1",
+                        "retry_prompt_2": "$.External.retry_prompt_2",
+                        "retry_prompt_3": "$.External.retry_prompt_3"
+                    }
+                },
+                "Identifier": "ce1b63ff-22d8-467a-baeb-244dc4fabde7",
+                "Type": "ConnectParticipantWithLexBot",
+                "Transitions": {
+                    "NextAction": "2745a9e8-4216-4dde-8a64-7ce5209d5c3f",
+                    "Conditions": [
+                        {
+                            "NextAction": "a351899b-74f4-4199-9cc9-ef4946d262d6",
+                            "Condition": {
+                                "Operator": "Equals",
+                                "Operands": [
+                                    "agent"
+                                ]
+                            }
+                        }
+                    ],
+                    "Errors": [
+                        {
+                            "NextAction": "bde006e3-5cd5-4ded-8dd9-1b63ac233d3e",
+                            "ErrorType": "NoMatchingCondition"
+                        },
+                        {
+                            "NextAction": "2745a9e8-4216-4dde-8a64-7ce5209d5c3f",
+                            "ErrorType": "NoMatchingError"
+                        }
+                    ]
+                }
+            }
+        ],
+        "Settings": {
+            "InputParameters": [],
+            "OutputParameters": [],
+            "Transitions": []
+        }
+    }
+}

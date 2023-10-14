@@ -164,5 +164,10 @@ function showDiagram( flowDefinitionParam ) {
 
     // flowIframe.focus();
 
-    chrome.runtime.sendMessage( { flow: flowDefinitionParam } );
+
+    instantiationTimer = setTimeout( () => {
+        clearTimeout( instantiationTimer );
+        chrome.runtime.sendMessage( { flow: flowDefinitionParam } );
+    }, 1000 );
+    
 }

@@ -529,6 +529,7 @@ function getCoordinatesBetweenRects( srcRectangle, tgtRectangle ) {
 function getNewPolyLineWithCoordinates( coords, actionMap ) {
     let { x1, y1, x2, y2, middleX, middleY, sourceDirection, targetDirection } = coords;
 
+    const distanceFromRect = 10;
     let flagLine = false;
     let pathArray = [];
     // begin at the source rect
@@ -539,28 +540,105 @@ function getNewPolyLineWithCoordinates( coords, actionMap ) {
     if( ( sourceDirection == TOP && targetDirection == BOTTOM ) 
             || ( sourceDirection == BOTTOM && targetDirection == TOP ) ) {
 
-        // if start and end are in the same X, leave it a straight line
-        // otherwise line should go to the middle point between rects
+        // if start and end are not in the same X line should go to the middle point between rects
         if( x1 !== x2 ) {
+            // stepped line with text in center
             pathArray.push( { x: x1, y: middleY } );
             pathArray.push( { x: x2, y: middleY } );
 
-            // TODO:  we could check whether the line is crossing a rect here 
-            // and go around it
+            // if line is bending inside a rect then go around it
+            for( const [ key, action ] of actionMap ) {
+                let rect = action.rectangle;
+                // check whether line is inside or crosses a rect
+                let x1InRect = x1 > rect.x && x1 < rect.x2;
+                let x2InRect = x2 > rect.x && x2 < rect.x2;
+                if( ( x1InRect || x2InRect )
+                        && ( ( middleY >= rect.y && middleY <= rect.y2 ) 
+                            || ( y1 < rect.y && middleY > rect.y2 ) || ( middleY < rect.y && y1 > rect.y2 ) )
+                        ) {
+                    
+                    if( x1InRect ) {
+                        // remove points
+                        pathArray.splice( 1, 2 );
+                        // add lines around rect
+                        pathArray.push( { x: x1, y: rect.y - distanceFromRect } );
+                        pathArray.push( { x: rect.x2 + distanceFromRect, y: rect.y - distanceFromRect } );
+                        pathArray.push( { x: rect.x2 + distanceFromRect, y: middleY } );
+                        pathArray.push( { x: x2, y: middleY } );
+                        break;
+                    }
+                    
+                    if( x2InRect ) {
+                        // remove point
+                        pathArray.splice( 2, 1 );
+                        let direction = Math.sign( x2 - x1 ); // -1 if right->left, 1 otherwise
+                        // add lines around rect
+                        pathArray.push( { x: rect.x2 - direction * distanceFromRect, y: middleY } );
+                        if( direction < 0 ) {
+                            // right to left:  move to above the rect
+                            pathArray.push( { x: rect.x2 - direction * distanceFromRect, y: rect.y - distanceFromRect } );
+                            pathArray.push( { x: x2, y: rect.y - distanceFromRect } );
+                        } else {
+                            pathArray.push( { x: rect.x2 - direction * distanceFromRect, y: rect.y2 + distanceFromRect } );
+                            pathArray.push( { x: x2, y: rect.y2 + distanceFromRect } );
+                        }
+                        break;
+                    }
+    
+                }
+            }
+
+        } else {
+            // if start and end are in the same X, leave it a straight vertical line
+
+            // if line is crossing a rect then go around it
+            for( const [ key, action ] of actionMap ) {
+                let rect = action.rectangle;
+                // check whether line crosses a rect
+                if( x1 > rect.x && x1 < rect.x2 
+                        && ( ( y1 < rect.y && y2 > rect.y2 ) || ( y2 < rect.y && y1 > rect.y2 ) ) 
+                        ) {
+                    // add lines around rect
+                    pathArray.push( { x: x1, y: rect.y - distanceFromRect } );
+                    pathArray.push( { x: rect.x - distanceFromRect, y: rect.y - distanceFromRect } );
+                    pathArray.push( { x: rect.x - distanceFromRect, y: rect.y + distanceFromRect } );
+                    pathArray.push( { x: x1, y: rect.y + distanceFromRect } );
+                    break;
+                }
+            }
         }
     }
 
     if( sourceDirection == BOTTOM && targetDirection == LEFT ) {
+        // L shaped line with text in center
         pathArray.push( { x: x1, y: y2 } );
 
-        // TODO:  we could check whether the line is crossing or bending inside a rect here 
+        // if line is bending inside a rect then go around it
+        for( const [ key, action ] of actionMap ) {
+            let rect = action.rectangle;
+            // check whether line crosses a rect
+            if( x1 > rect.x && x1 < rect.x2 
+                    && ( ( y2 >= rect.y && y2 <= rect.y2 ) || ( y1 < rect.y && y2 > rect.y2 ) || ( y2 < rect.y && y1 > rect.y2 ) )
+                    ) {
+                // remove point inside the rect
+                pathArray.splice( 1, 1 );
+                // add lines around rect
+                pathArray.push( { x: x1, y: rect.y - distanceFromRect } );
+                pathArray.push( { x: rect.x2 + distanceFromRect, y: rect.y - distanceFromRect } );
+                pathArray.push( { x: rect.x2 + distanceFromRect, y: y2 } );
+                break;
+            }
+        }
     }
 
     if( sourceDirection == RIGHT && targetDirection == LEFT ) {
         pathArray.push( { x: middleX, y: y1 } );
         pathArray.push( { x: middleX, y: y2 } );
 
-        // TODO:  we could check whether the line is crossing or bending inside a rect here 
+        // if line is bending inside a rect then go around it
+        for( const [ key, action ] of actionMap ) {
+            let rect = action.rectangle;
+        }
     }
 
     // finish at the target rect

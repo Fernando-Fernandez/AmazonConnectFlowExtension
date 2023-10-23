@@ -15,6 +15,12 @@
                 "y": 2872
             },
             "ActionMetadata": {
+                "abc": {
+                    "position": {
+                        "x": 4245,
+                        "y": 3184
+                    }
+                },
                 "eb7d682c-cebd-44eb-835d-abacff7ea16e": {
                     "position": {
                         "x": 4245.6,
@@ -60,7 +66,7 @@
                 },
                 "a351899b-74f4-4199-9cc9-ef4946d262d6": {
                     "position": {
-                        "x": 4247.2,
+                        "x": 4047.2,
                         "y": 3267.2
                     },
                     "dynamicParams": []
@@ -213,6 +219,13 @@
                         }
                     ]
                 }
+            },
+            {
+                "Parameters": {
+                    "test": "abc"
+                },
+                "Identifier": "abc",
+                "Type": "UpdateContactAttributes"
             },
             {
                 "Parameters": {

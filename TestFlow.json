@@ -1,0 +1,267 @@
+{
+    "arn": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f/contact-flow/1a85f87a-9a67-4f70-87da-c80e2e70fc61",
+    "contactFlowContent": {
+        "Version": "2019-10-30",
+        "StartAction": "75a15841-1848-42a0-8933-e6baccb5ffaf",
+        "Metadata": {
+            "entryPointPosition": {
+                "x": 39,
+                "y": 15
+            },
+            "snapToGrid": false,
+            "name": "Sample Lambda integration",
+            "description": "Invokes a lambda function to determine information about the user.",
+            "type": "contactFlow",
+            "status": "published",
+            "hash": "909d39914dc5b859e4ac1453125e1ae171d976a0fa59bc061d45daa12508d998",
+            "ActionMetadata": {
+
+"7eefafd6-402f-4759-967c-b017ef5f3969": {
+    "position": {
+        "x": 150,
+        "y": 245
+    },
+    "dynamicMetadata": {},
+    "useDynamic": false
+},
+"68f1b094-8c1c-4231-879d-b106e53de281": {
+    "position": {
+        "x": 441,
+        "y": 121
+    }
+},
+"7329da0c-3dcb-4661-a72e-95b6e841a4a4": {
+    "position": {
+        "x": 931,
+        "y": 361
+    },
+    "useDynamic": false
+},
+"431f29e2-cca7-44e4-a449-90a38c2d327b": {
+    "position": {
+        "x": 927,
+        "y": 566
+    },
+    "useDynamic": false
+},
+"35c77601-311e-4e0b-85a5-883381ac2655": {
+    "position": {
+        "x": 688,
+        "y": 320
+    }
+},
+"1b9a1e90-a330-450b-85a9-dcad8ef3b045": {
+    "position": {
+        "x": 1408,
+        "y": 73
+    },
+    "useDynamic": false
+},
+"75a15841-1848-42a0-8933-e6baccb5ffaf": {
+    "position": {
+        "x": 703.0078125,
+        "y": 187.015625
+    }
+},
+"94cd8c74-9a86-41bd-8fe2-d08bc8f9e41e": {
+    "position": {
+        "x": 1209,
+        "y": 337
+    },
+    "useDynamic": false,
+    "ContactFlow": {
+        "id": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f/contact-flow/8e56957e-5c43-46cd-950d-571f96d4ded7",
+        "text": "Sample inbound flow (first contact experience)"
+    }
+}
+            }
+        },
+        "Actions": [
+            
+{
+    "Identifier": "431f29e2-cca7-44e4-a449-90a38c2d327b",
+    "Parameters": {
+        "Text": "Sorry, we failed to find the state for your phone number's area code."
+    },
+    "Transitions": {
+        "NextAction": "1b9a1e90-a330-450b-85a9-dcad8ef3b045",
+        "Errors": [],
+        "Conditions": []
+    },
+    "Type": "MessageParticipant"
+},
+{
+    "Identifier": "7329da0c-3dcb-4661-a72e-95b6e841a4a4",
+    "Parameters": {
+        "Text": "Based on the number you are calling from, your area code is located in $.External.State"
+    },
+    "Transitions": {
+        "NextAction": "1b9a1e90-a330-450b-85a9-dcad8ef3b045",
+        "Errors": [],
+        "Conditions": []
+    },
+    "Type": "MessageParticipant"
+},
+{
+    "Identifier": "35c77601-311e-4e0b-85a5-883381ac2655",
+    "Parameters": {
+        "ComparisonValue": "$.External.State"
+    },
+    "Transitions": {
+        "NextAction": "7329da0c-3dcb-4661-a72e-95b6e841a4a4",
+        "Errors": [
+            {
+                "NextAction": "7329da0c-3dcb-4661-a72e-95b6e841a4a4",
+                "ErrorType": "NoMatchingCondition"
+            }
+        ],
+        "Conditions": [
+            {
+                "NextAction": "431f29e2-cca7-44e4-a449-90a38c2d327b",
+                "Condition": {
+                    "Operator": "Equals",
+                    "Operands": [
+                        "unknown"
+                    ]
+                }
+            }
+        ]
+    },
+    "Type": "Compare"
+},
+{
+    "Identifier": "68f1b094-8c1c-4231-879d-b106e53de281",
+    "Parameters": {
+        "ComparisonValue": "$.Channel"
+    },
+    "Transitions": {
+        "NextAction": "35c77601-311e-4e0b-85a5-883381ac2655",
+        "Errors": [
+            {
+                "NextAction": "35c77601-311e-4e0b-85a5-883381ac2655",
+                "ErrorType": "NoMatchingCondition"
+            }
+        ],
+
+
+"Conditions": [
+    {
+        "NextAction": "5d737fb6-6df3-4e27-beff-eb3395bada65",
+        "Condition": {
+            "Operator": "Equals",
+            "Operands": [
+                "CHAT"
+            ]
+        }
+    },
+    {
+        "NextAction": "75a15841-1848-42a0-8933-e6baccb5ffaf",
+        "Condition": {
+            "Operator": "Equals",
+            "Operands": [
+                "TASK"
+            ]
+        }
+    }
+]
+
+
+
+                },
+                "Type": "Compare"
+            },
+{
+    "Identifier": "5d737fb6-6df3-4e27-beff-eb3395bada65",
+    "Parameters": {
+        "Text": "Here is your fun fact: $.External.Fact"
+    },
+    "Transitions": {
+        "NextAction": "1b9a1e90-a330-450b-85a9-dcad8ef3b045",
+        "Errors": [],
+        "Conditions": []
+    },
+    "Type": "MessageParticipant"
+},
+{
+    "Identifier": "1b9a1e90-a330-450b-85a9-dcad8ef3b045",
+    "Parameters": {
+        "Text": "Now returning you to the main menu."
+    },
+    "Transitions": {
+        "NextAction": "94cd8c74-9a86-41bd-8fe2-d08bc8f9e41e",
+        "Errors": [],
+        "Conditions": []
+    },
+    "Type": "MessageParticipant"
+},
+{
+    "Identifier": "75a15841-1848-42a0-8933-e6baccb5ffaf",
+    "Parameters": {
+        "Attributes": {
+            "FunFact": "Here is your fun fact: $.External.Fact"
+        }
+    },
+    "Transitions": {
+        "NextAction": "94cd8c74-9a86-41bd-8fe2-d08bc8f9e41e",
+        "Errors": [
+            {
+                "NextAction": "94cd8c74-9a86-41bd-8fe2-d08bc8f9e41e",
+                "ErrorType": "NoMatchingError"
+            }
+        ],
+        "Conditions": []
+    },
+    "Type": "UpdateContactAttributes"
+},
+
+{
+    "Identifier": "7eefafd6-402f-4759-967c-b017ef5f3969",
+    "Parameters": {
+        "LambdaFunctionARN": "arn:aws:lambda:us-east-1:613787477748:function:state-lookup",
+        "InvocationTimeLimitSeconds": "4"
+    },
+    "Transitions": {
+        "NextAction": "68f1b094-8c1c-4231-879d-b106e53de281",
+        "Errors": [
+            {
+                "NextAction": "431f29e2-cca7-44e4-a449-90a38c2d327b",
+                "ErrorType": "NoMatchingError"
+            }
+        ],
+        "Conditions": []
+    },
+    "Type": "InvokeLambdaFunction"
+},
+{
+    "Identifier": "94cd8c74-9a86-41bd-8fe2-d08bc8f9e41e",
+    "Parameters": {
+        "ContactFlowId": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f/contact-flow/8e56957e-5c43-46cd-950d-571f96d4ded7"
+    },
+    "Transitions": {
+        "NextAction": "75a15841-1848-42a0-8933-e6baccb5ffaf",
+        "Errors": [
+            {
+                "NextAction": "75a15841-1848-42a0-8933-e6baccb5ffaf",
+                "ErrorType": "NoMatchingError"
+            }
+        ],
+        "Conditions": []
+    },
+    "Type": "TransferToFlow"
+}
+
+        ]
+    },
+    "contactFlowLifeCycleStatus": "ACTIVE",
+    "contactFlowStatus": "published",
+    "contactFlowType": "contactFlow",
+    "description": "Invokes a lambda function to determine information about the user.",
+    "isDefault": false,
+    "lastUpdatedDate": 1693519537,
+    "name": "Sample Lambda integration",
+    "organization": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f",
+    "organizationArn": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f",
+    "organizationResourceId": "ba1181ba-d526-46af-84b2-4ec3ec91e00f",
+    "resourceArn": "arn:aws:connect:us-east-1:162798700688:instance/ba1181ba-d526-46af-84b2-4ec3ec91e00f/contact-flow/1a85f87a-9a67-4f70-87da-c80e2e70fc61",
+    "resourceId": "1a85f87a-9a67-4f70-87da-c80e2e70fc61"
+}

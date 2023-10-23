@@ -5,6 +5,8 @@
 // the handlers will display a tooltip with information from the Divent found in the flow definition
 
 const GETSESSION = "getSession";
+const BUTTON_SECTION_STYLE = "display: flex; flex-direction: row; flex-wrap: nowrap; gap: 10px; ";
+const BUTTON_STYLE = "background-color: blueviolet!important; color: white!important; ";
 
 let sessionId, flowDefinition;
 
@@ -115,33 +117,54 @@ function prepareForDiagram( flowDefinitionParam ) {
 
     let containerToAddButton = flowDesignerLayoutDiv ?? helpImproveText[ 0 ].parentNode;
 
-    let viewFlowInnerButton = document.createElement( "button" );
-    viewFlowInnerButton.setAttribute( "id", "toggleFlowButton" );
-    viewFlowInnerButton.setAttribute( "type", "button" );
-    viewFlowInnerButton.setAttribute( "style", "background-color: blueviolet!important; color: white!important; " );
-    viewFlowInnerButton.innerText = "View Flow";
-    
-    containerToAddButton.insertBefore( viewFlowInnerButton, containerToAddButton.firstChild );
+    let buttonContainer = document.createElement( "div" );
+    buttonContainer.setAttribute( "style", BUTTON_SECTION_STYLE );
 
-    // viewFlowInnerButton.setAttribute( "style", "background-color: blueviolet!important; color: white!important; " );
+    let viewFlowInnerButton = document.createElement( "button" );
+    viewFlowInnerButton.setAttribute( "type", "button" );
+    viewFlowInnerButton.setAttribute( "style", BUTTON_STYLE );
+    viewFlowInnerButton.setAttribute( "id", "toggleFlowButton" );
+    viewFlowInnerButton.innerText = "View Flow";
+
+    let viewDefinitionInnerButton = document.createElement( "button" );
+    viewDefinitionInnerButton.setAttribute( "type", "button" );
+    viewDefinitionInnerButton.setAttribute( "style", BUTTON_STYLE );
+    viewDefinitionInnerButton.setAttribute( "id", "toggleDefinitionButton" );
+    viewDefinitionInnerButton.innerText = "View Flow Definition";
+    
+    buttonContainer.appendChild( viewFlowInnerButton );
+    buttonContainer.appendChild( viewDefinitionInnerButton );
+    containerToAddButton.insertBefore( buttonContainer, containerToAddButton.firstChild );
 
     viewFlowInnerButton.addEventListener( "click", function() { 
-        showDiagram( flowDefinitionParam ); 
+        showDiagram( flowDefinitionParam, viewFlowInnerButton ); 
+    } );
+    viewDefinitionInnerButton.addEventListener( "click", function() { 
+        showDiagram( flowDefinitionParam, viewDefinitionInnerButton ); 
     } );
 }
 
-function showDiagram( flowDefinitionParam ) {
+function showDiagram( flowDefinitionParam, sourceButton ) {
+    // toggle either button or both depending on state
     let toggleFlowButton = document.getElementById( "toggleFlowButton" );
+    let toggleDefinitionButton = document.getElementById( "toggleDefinitionButton" );
     let flowIframe = document.getElementById( "flowIframe" );
-    if( toggleFlowButton.innerText !== "View Flow" ) {
+    let buttonIsDefinitionButton = ( sourceButton.innerText.includes( "Definition" ) );
+    const type = ( buttonIsDefinitionButton ? "Flow Definition" : "Flow" );
+    if( sourceButton.innerText !== "View Flow" && sourceButton.innerText !== "View Flow Definition" ) {
+        // toggle both buttons off
         toggleFlowButton.innerText = "View Flow";
+        toggleDefinitionButton.innerText = "View Flow Definition";
         if( flowIframe ) {
             flowIframe.style.display = "none";
         }
         return;
+    } else {
+        // toggle on the button that was clicked
+        toggleFlowButton.innerText = "View Flow";
+        toggleDefinitionButton.innerText = "View Flow Definition";
+        sourceButton.innerText = "Hide " + type;
     }
-
-    toggleFlowButton.innerText = "Hide Flow";
 
     if( ! flowIframe ) {
         let designerLayout = document.getElementById( "flow-designer-layout" );
@@ -162,12 +185,9 @@ function showDiagram( flowDefinitionParam ) {
         flowIframe.style.display = "block";
     }
 
-    // flowIframe.focus();
-
-
     instantiationTimer = setTimeout( () => {
         clearTimeout( instantiationTimer );
-        chrome.runtime.sendMessage( { flow: flowDefinitionParam } );
+        chrome.runtime.sendMessage( { flow: flowDefinitionParam, type: type } );
     }, 1000 );
     
 }

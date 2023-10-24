@@ -40,10 +40,13 @@ const ACTION_TYPE_MAP = new Map( [
     [ 'TransferContactToQueue', 'Transfer to queue' ],
     [ 'InvokeFlowModule', 'Invoke module' ],
     [ 'UpdateFlowLoggingBehavior', 'Set logging behavior' ],
+    [ 'UpdateContactTextToSpeechVoice', 'Set voice' ],
+    [ 'TransferParticipantToThirdParty', 'Transfer to phone number' ],
 ] );
 const KEY = 'hashedKey';
 const DEFAULT_PROMPT = "Please examine the Amazon Connect contact flow described below, \
-say what the entire flow's purpose seems to be, identify decision-making elements then \
+say what the entire flow's purpose seems to be, list the possible outcomes of this flow, \
+identify decision-making elements then \
 make improvement suggestions for any potential issues you identify.";
 
 // wire button events

@@ -73,6 +73,10 @@ function getFlowDefinition( sessionId ) {
     // get flow definition
     let params = new URLSearchParams( location.search );
     let id = params.get( "id" );
+    if( ! id ) {
+        console.error( "Amazon Connect Flow Extension: no flow id found in the page URL." );
+        return;
+    }
 
     let endpoint = location.protocol + "//" + location.host
     if( id.includes( "flow-module" ) ) {
@@ -87,19 +91,27 @@ function getFlowDefinition( sessionId ) {
           , "cookie": sessionId
         }
     };
-    let flowDefinition = fetch( endpoint, request )
-                    .then( ( response ) => response.json() )
-                    .then( ( data ) => {
-                        flowDefinition = data;
+    fetch( endpoint, request )
+        .then( ( response ) => {
+            if( ! response.ok ) {
+                throw new Error( `flow definition request failed with status ${response.status} ${response.statusText}` );
+            }
+            return response.json();
+        } )
+        .then( ( data ) => {
+            let flowDefinition = data;
 
-                        if( flowDefinition.contactFlowContent ) {
-                            flowDefinition.contactFlowContent = JSON.parse( flowDefinition.contactFlowContent );
-                        } else {
-                            flowDefinition.contactFlowContent = JSON.parse( flowDefinition.ContactFlowModuleContent );
-                        }
+            if( flowDefinition.contactFlowContent ) {
+                flowDefinition.contactFlowContent = JSON.parse( flowDefinition.contactFlowContent );
+            } else {
+                flowDefinition.contactFlowContent = JSON.parse( flowDefinition.ContactFlowModuleContent );
+            }
 
-                        prepareForDiagram( flowDefinition );
-                    } );
+            prepareForDiagram( flowDefinition );
+        } )
+        .catch( ( error ) => {
+            console.error( "Amazon Connect Flow Extension: could not load the flow definition.", error );
+        } );
 }
 
 let instantiationTimer;

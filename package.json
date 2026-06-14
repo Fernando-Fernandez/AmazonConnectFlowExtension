@@ -1,0 +1,9 @@
+{
+  "name": "amazon-connect-flow-extension",
+  "version": "1.0.1",
+  "private": true,
+  "description": "Displays detailed diagram for Amazon Connect flows and modules",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\""
+  }
+}

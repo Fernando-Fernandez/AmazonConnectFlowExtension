@@ -23,26 +23,8 @@ const OFFSET_TEXT_TO_LINE_Y = -5;
 const OFFSET_FACTOR_PER_REPEATED_LINE = 12;
 const MIN_DISTANCE_BETWEEN_RECTS = MAX_RECT_WIDTH + 10;
 const TOP = "top", BOTTOM = "bottom", LEFT = "left", RIGHT = "right";
-const ACTION_TYPE_MAP = new Map( [
-    [ 'MessageParticipantIteratively', 'Loop Prompt' ],
-    [ 'GetParticipantInput', 'Get Customer Input' ],
-    [ 'UpdateContactCallbackNumber', 'Set Callback Number' ],
-    [ 'CreateCallbackContact', 'Set Callback Number' ],
-    [ 'MessageParticipant', 'Play' ],
-    [ 'DisconnectParticipant', 'Disconnect' ],
-    [ 'EndFlowExecution', 'END FLOW' ],
-    [ 'Compare', 'Check contact attributes' ],
-    [ 'InvokeLambdaFunction', 'Invoke AWS Lambda' ],
-    [ 'TransferToFlow', 'Transfer to Flow' ],
-    [ 'UpdateContactAttributes', 'Set contact attributes' ],
-    [ 'UpdateContactTargetQueue', 'Set working queue' ],
-    [ 'UpdateContactRoutingBehavior', 'Change routing priority/age' ],
-    [ 'TransferContactToQueue', 'Transfer to queue' ],
-    [ 'InvokeFlowModule', 'Invoke module' ],
-    [ 'UpdateFlowLoggingBehavior', 'Set logging behavior' ],
-    [ 'UpdateContactTextToSpeechVoice', 'Set voice' ],
-    [ 'TransferParticipantToThirdParty', 'Transfer to phone number' ],
-] );
+// ACTION_TYPE_MAP and the pure description/word-wrap/payload helpers are
+// provided by scripts/flowUtils.js, loaded before this script in popup.html.
 const KEY = 'openAIKey';
 const DEFAULT_PROMPT = "Please examine the Amazon Connect contact flow described below, \
 say what the entire flow's purpose seems to be, list the possible outcomes of this flow, \
@@ -90,7 +72,7 @@ function setFlow( flowDefinition, displayType ) {
 
     // collect element positions in a map
     let actionPosMap = new Map();
-    for( attribute in contactFlowContent.Metadata?.ActionMetadata ) {
+    for( let attribute in contactFlowContent.Metadata?.ActionMetadata ) {
         actionPosMap.set( attribute, contactFlowContent.Metadata.ActionMetadata[ attribute ] );
     }
 
@@ -945,127 +927,6 @@ function moveLinesAroundRects( pathArray, coords, actionMap ) {
     return pathArray;
 }
 
-function wordWrapTextIntoRows( text, wordWrapLimit ) {
-    let wordArray = text.split( " " );
-
-    // check if any of the words are too long and need to be split anyway
-    let wordIndex = 0;
-    while( wordIndex < wordArray.length ) {
-        let word = wordArray[ wordIndex ];
-        if( word == "Equals" ) { 
-            word = "=";
-            wordArray[ wordIndex ] = word;
-        }
-        if( word == "NoMatchingCondition" ) {
-            word = "No match";
-            wordArray[ wordIndex ] = word;
-        }
-        if( word == "NoMatchingError" ) {
-            word = "No match error";
-            wordArray[ wordIndex ] = word;
-        }
-        if( word.length >= wordWrapLimit ) {
-            // split word in 2 parts
-            let word1stPart = word.substring( 0, wordWrapLimit ).trim();
-            let word2ndPart = word.substring( wordWrapLimit );
-            // change the array element where the word was found
-            wordArray[ wordIndex ] = word1stPart;
-            // add the word 2nd part
-            wordArray.splice( wordIndex + 1, 0, word2ndPart );
-        }
-
-        wordIndex ++;
-    };
-
-    // build rows with the words up to the limit
-    let returnWordArray = [];
-    wordIndex = 0;
-    let currentRow = "";
-    while( wordIndex < wordArray.length ) {
-        // detect line break marker
-        if( wordArray[ wordIndex ] == "|" ) {
-            // finish current row and get the next word
-            if( currentRow.trim() !== "" ) {
-                returnWordArray.push( currentRow.trim() );
-            }
-            currentRow = "";
-            wordIndex ++;
-            continue;
-        }
-
-        currentRow = currentRow.trim();
-
-        // check if current row is still under the limit
-        if( currentRow.length + 1 + wordArray[ wordIndex ].length < wordWrapLimit ) {
-            // continue adding the next word
-            currentRow = currentRow + " " + wordArray[ wordIndex ];
-            wordIndex ++;
-            continue;
-        }
-
-        // current row is complete, store it and get the next word
-        returnWordArray.push( currentRow );
-
-        currentRow = wordArray[ wordIndex ];
-        wordIndex ++;
-    }
-
-    if( currentRow != "" ) {
-        returnWordArray.push( currentRow.trim() );
-    }
-
-    return returnWordArray;
-}
-
-function getFullDescription( action ) {
-    let description = '';
-
-    description += action.Parameters?.Text ?? "";
-    for( let attribute in action.Parameters ) {
-        description = ( description ?? '' );
-        // add each attribute and value
-        if( action.Parameters[ attribute ] == action.Parameters?.Text ) {
-            let value = action.Parameters[ attribute ];
-            value = removePrefixes( value );
-            description += `${attribute}: ${value}`;
-        } else {
-            // check if value is another object
-            let value = action.Parameters[ attribute ];
-            if( typeof value === 'object' ) {
-                if( Array.isArray( value ) ) {
-                    value.forEach( innerValue => {
-                        description += getDescriptionOfStructure( attribute, innerValue );
-                    } );
-                } else {
-                    description += getDescriptionOfStructure( attribute, value );
-                }
-            } else {
-                value = removePrefixes( value );
-                description += ` | ${attribute}: ${value}`;
-            }
-        }
-    }
-    return description;
-}
-
-function getDescriptionOfStructure( attribute, value ) {
-    // expose the values in data structure as plainly as possible
-    let description = '';
-    for( let innerAttribute in value ) {
-        let innerValue = value[ innerAttribute ];
-        if( typeof innerValue === 'object' ) {
-            innerValue = JSON.stringify( innerValue );
-        }
-        innerValue = removePrefixes( innerValue );
-        description = description + ` | ${attribute}: ${innerAttribute}: ${innerValue}`;
-    }
-    return description;
-}
-
-function removePrefixes( value ) {
-    return value.replaceAll( /\$\.(Attributes|External|Lex)?\.?/g, ' ' );
-}
-
 function getNewRect( x, y ) {
     let rect = document.createElementNS( SVG_NAMESPACE_URI, "rect" );
     rect.setAttribute( "x", x + RECT_PADDING );
@@ -1229,42 +1090,8 @@ function sendToGPT( dataObject, openAIKey ) {
             }
         }
 
-        // use parameters recommended for Code Comment Generation
-        let temperature = 0.3;  // was 1;
-        let top_p = 0.2; // was 1;
-        let max_tokens = 900; // was 256 
-        let frequency_penalty = 0;
-        let presence_penalty = 0;
-        let model = 'gpt-3.5-turbo';
-        let systemPrompt = 'You are an expert at troubleshooting and explaining Amazon Connect flows.';  // was 'You are a helpful assistant.';
-
-        // collapse runs of whitespace; JSON.stringify handles all escaping
-        let data = resultData.replaceAll( '\t', ' ' ).replaceAll( '   ', ' ' );
-
-        // check size of data and select a bigger model as needed
-        if( data.length > 3900 ) {
-            // TODO:  check if bigger than 32600 and pick gpt-4-32k
-
-            model = 'gpt-3.5-turbo-16k';
-            // truncate data as needed
-            if( data.length > 16200 ) {
-                data = data.substring( 0, 16200 );
-            }
-        }
-
         // build prompt with current page data in a request
-        let payload = JSON.stringify( {
-            model,
-            messages: [
-                { role: "system", content: systemPrompt },
-                { role: "user", content: `${prompt} ${data}` }
-            ],
-            temperature,
-            max_tokens,
-            top_p,
-            frequency_penalty,
-            presence_penalty
-        } );
+        let payload = buildChatCompletionPayload( { resultData, prompt } );
 
         // prepare request
         let url = "https://api.openai.com/v1/chat/completions";

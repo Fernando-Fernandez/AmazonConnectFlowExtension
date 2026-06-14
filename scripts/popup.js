@@ -43,7 +43,7 @@ const ACTION_TYPE_MAP = new Map( [
     [ 'UpdateContactTextToSpeechVoice', 'Set voice' ],
     [ 'TransferParticipantToThirdParty', 'Transfer to phone number' ],
 ] );
-const KEY = 'hashedKey';
+const KEY = 'openAIKey';
 const DEFAULT_PROMPT = "Please examine the Amazon Connect contact flow described below, \
 say what the entire flow's purpose seems to be, list the possible outcomes of this flow, \
 identify decision-making elements then \
@@ -317,35 +317,7 @@ function setFlow( flowDefinition, displayType ) {
         let responseSpan = document.getElementById( "response" );
         responseSpan.innerText = '';
 
-        const errorSpan = document.getElementById( "error" );
-        let storedKey = localStorage.getItem( KEY );
-        if( ! storedKey ) {
-            spinner.style.display = "none";
-            responseSpan.innerText = '';
-            errorSpan.innerText = "Please set an OpenAI key!";
-            return;
-        }
-    
-        let encodedKey = JSON.parse( storedKey );
-        let keyArray = [];
-        Object.keys( encodedKey ).forEach( idx => keyArray.push( encodedKey[ idx ] ) );
-        let intArray = new Uint8Array( keyArray );
-        let dec = new TextDecoder();
-        let openAIKey = dec.decode( intArray );
-
-        if( ! openAIKey ) {
-            return;
-        }
-    
-        responseSpan.innerText = 'Asking GPT to explain current flow...';
-
-        let dataObject = { 
-            currentURL: window.location.href, 
-            resultData: stepByStepMDTable, 
-            prompt: DEFAULT_PROMPT
-            //"Please examine the Amazon Connect contact flow described below and say what the entire flow's purpose seems to be, identify potential issues if you found any and make improvement suggestions."
-        };
-        sendToGPT( dataObject, openAIKey );
+        requestFlowExplanation( stepByStepMDTable );
 
         return;
     }
@@ -1191,10 +1163,35 @@ function setKey() {
 
     const openAIKeyInput = document.querySelector( "input#openAIKey" );
 
-    let enc = new TextEncoder();
-    let encrypted = enc.encode( openAIKeyInput.value );
+    chrome.storage.local.set( { [ KEY ]: openAIKeyInput.value } ).then( () => {
+        errorSpan.innerText = "OpenAI key saved.";
+    } );
+}
 
-    localStorage.setItem( KEY, JSON.stringify( encrypted ) );
+// reads the stored OpenAI key, then asks GPT to explain the flow
+function requestFlowExplanation( stepByStepMDTable ) {
+    const spinner = document.getElementById( "spinner" );
+    const responseSpan = document.getElementById( "response" );
+    const errorSpan = document.getElementById( "error" );
+
+    chrome.storage.local.get( KEY ).then( stored => {
+        let openAIKey = stored?.[ KEY ];
+        if( ! openAIKey ) {
+            spinner.style.display = "none";
+            responseSpan.innerText = '';
+            errorSpan.innerText = "Please set an OpenAI key!";
+            return;
+        }
+
+        responseSpan.innerText = 'Asking GPT to explain current flow...';
+
+        let dataObject = {
+            currentURL: window.location.href,
+            resultData: stepByStepMDTable,
+            prompt: DEFAULT_PROMPT
+        };
+        sendToGPT( dataObject, openAIKey );
+    } );
 }
 
 function sendToGPT( dataObject, openAIKey ) {
@@ -1241,11 +1238,8 @@ function sendToGPT( dataObject, openAIKey ) {
         let model = 'gpt-3.5-turbo';
         let systemPrompt = 'You are an expert at troubleshooting and explaining Amazon Connect flows.';  // was 'You are a helpful assistant.';
 
-        // replace characters that would invalidate the JSON payload‘
-        let data = //`Current page URL ${currentURL}\\n` +
-                    resultData.replaceAll( '\n', '\\n ' ).replaceAll( '"', '“' )
-                                .replaceAll( '\'', '‘' ).replaceAll( '\\', '\\\\' )
-                                .replaceAll( '\t', ' ' ).replaceAll( '   ', ' ' );
+        // collapse runs of whitespace; JSON.stringify handles all escaping
+        let data = resultData.replaceAll( '\t', ' ' ).replaceAll( '   ', ' ' );
 
         // check size of data and select a bigger model as needed
         if( data.length > 3900 ) {
@@ -1259,7 +1253,18 @@ function sendToGPT( dataObject, openAIKey ) {
         }
 
         // build prompt with current page data in a request
-        let payload = `{ "model":"${model}","messages":[{"role":"system","content":"${systemPrompt}"},{"role":"user","content":"${prompt} ${data}"}],"temperature": ${temperature},"max_tokens":${max_tokens},"top_p":${top_p},"frequency_penalty":${frequency_penalty},"presence_penalty":${presence_penalty} }`;
+        let payload = JSON.stringify( {
+            model,
+            messages: [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: `${prompt} ${data}` }
+            ],
+            temperature,
+            max_tokens,
+            top_p,
+            frequency_penalty,
+            presence_penalty
+        } );
 
         // prepare request
         let url = "https://api.openai.com/v1/chat/completions";

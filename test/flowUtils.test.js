@@ -28,6 +28,21 @@ test( "removePrefixes strips $.Attributes / $.External / $.Lex prefixes", () => 
     assert.equal( removePrefixes( "no prefix here" ), "no prefix here" );
 } );
 
+test( "removePrefixes coerces non-string values instead of throwing", () => {
+    assert.equal( removePrefixes( 3 ), "3" );
+    assert.equal( removePrefixes( true ), "true" );
+    assert.equal( removePrefixes( 0 ), "0" );
+} );
+
+test( "getDescriptionOfStructure does not throw on numeric/boolean values", () => {
+    let result;
+    assert.doesNotThrow( () => {
+        result = getDescriptionOfStructure( "Param", { count: 3, enabled: true } );
+    } );
+    assert.ok( result.includes( "Param: count: 3" ) );
+    assert.ok( result.includes( "Param: enabled: true" ) );
+} );
+
 test( "wordWrapTextIntoRows wraps words to the row limit", () => {
     assert.deepEqual( wordWrapTextIntoRows( "one two three", 8 ), [ "one two", "three" ] );
 } );

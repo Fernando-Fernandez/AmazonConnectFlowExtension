@@ -53,7 +53,10 @@
     };
 
     function removePrefixes( value ) {
-        return value.replaceAll( /\$\.(Attributes|External|Lex)?\.?/g, ' ' );
+        // values are usually strings, but Connect parameters can also hold
+        // numbers/booleans; coerce so .replaceAll never throws (the value is
+        // still shown, e.g. 3 -> "3", rather than crashing the diagram)
+        return String( value ).replaceAll( /\$\.(Attributes|External|Lex)?\.?/g, ' ' );
     }
 
     function getDescriptionOfStructure( attribute, value ) {

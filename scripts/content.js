@@ -5,7 +5,12 @@
 // the handlers will display a tooltip with information from the Divent found in the flow definition
 
 const GETSESSION = "getSession";
-const BUTTON_SECTION_STYLE = "display: flex; flex-direction: row; flex-wrap: nowrap; gap: 10px; ";
+const BUTTON_SECTION_STYLE = "display: flex; flex-direction: row; flex-wrap: nowrap; gap: 10px; align-items: center; margin: 8px 0; ";
+// when anchored to the flow title, the bar is fixed to the right of the title and
+// floats above the diagram iframe (which uses z-index 999) so it is never covered
+const BUTTON_BAR_FIXED_STYLE = "display: flex; flex-direction: row; flex-wrap: nowrap; gap: 10px; align-items: center; position: fixed; z-index: 1000; ";
+// horizontal gap between the title (and its edit icon) and the button bar
+const BUTTON_BAR_TITLE_GAP = 60;
 const BUTTON_STYLE = "background-color: blueviolet!important; color: white!important; ";
 
 let sessionId;
@@ -20,8 +25,11 @@ const SELECTORS = {
     graphContainer: '[data-testid="graph-container"]',
     // overall designer area, used as the diagram iframe parent and for sizing
     designerContainer: '[data-testid="designer-page-container"]',
-    // toolbar row holding Save/Publish/export; the extension injects its buttons here
+    // toolbar row holding Save/Publish/export; fallback button injection point
     flowActionButtons: '[data-testid="flow-action-buttons"]',
+    // the flow title (h1) near the top of the page; preferred button injection
+    // point because it sits above the diagram iframe overlay
+    flowTitle: '[data-testid="headline-text"]',
 };
 
 let handleChanges = function() {
@@ -122,13 +130,16 @@ let instantiationTimer;
 let prepareAttempts = 0;
 const MAX_PREPARE_ATTEMPTS = 15;
 function prepareForDiagram( flowDefinitionParam ) {
-    let containerToAddButton = document.querySelector( SELECTORS.flowActionButtons )
+    // prefer anchoring the buttons to the flow title (top of the page); fall back
+    // to the toolbar / designer container if the title is not present
+    let flowTitle = document.querySelector( SELECTORS.flowTitle );
+    let fallbackContainer = document.querySelector( SELECTORS.flowActionButtons )
                             ?? document.querySelector( SELECTORS.designerContainer );
-    if( ! containerToAddButton ) {
-        // toolbar not rendered yet; retry a bounded number of times so a markup
+    if( ! flowTitle && ! fallbackContainer ) {
+        // anchor not rendered yet; retry a bounded number of times so a markup
         // change can't spin this timer forever
         if( prepareAttempts++ >= MAX_PREPARE_ATTEMPTS ) {
-            console.error( "Amazon Connect Flow Extension: flow designer toolbar not found; giving up." );
+            console.error( "Amazon Connect Flow Extension: flow designer header not found; giving up." );
             return;
         }
         instantiationTimer = setTimeout( () => {
@@ -140,7 +151,6 @@ function prepareForDiagram( flowDefinitionParam ) {
     prepareAttempts = 0;
 
     let buttonContainer = document.createElement( "div" );
-    buttonContainer.setAttribute( "style", BUTTON_SECTION_STYLE );
 
     let viewFlowInnerButton = document.createElement( "button" );
     viewFlowInnerButton.setAttribute( "type", "button" );
@@ -153,10 +163,20 @@ function prepareForDiagram( flowDefinitionParam ) {
     viewDefinitionInnerButton.setAttribute( "style", BUTTON_STYLE );
     viewDefinitionInnerButton.setAttribute( "id", "toggleDefinitionButton" );
     viewDefinitionInnerButton.innerText = "View Flow Definition";
-    
+
     buttonContainer.appendChild( viewFlowInnerButton );
     buttonContainer.appendChild( viewDefinitionInnerButton );
-    containerToAddButton.insertBefore( buttonContainer, containerToAddButton.firstChild );
+    if( flowTitle ) {
+        // place the bar to the right of the title, aligned to its top, and fixed
+        // above the iframe so it stays visible while the diagram is open
+        let rect = flowTitle.getBoundingClientRect();
+        buttonContainer.setAttribute( "style", BUTTON_BAR_FIXED_STYLE
+            + `top: ${ Math.round( rect.top ) }px; left: ${ Math.round( rect.right + BUTTON_BAR_TITLE_GAP ) }px;` );
+        document.body.appendChild( buttonContainer );
+    } else {
+        buttonContainer.setAttribute( "style", BUTTON_SECTION_STYLE );
+        fallbackContainer.insertBefore( buttonContainer, fallbackContainer.firstChild );
+    }
 
     viewFlowInnerButton.addEventListener( "click", function() { 
         showDiagram( flowDefinitionParam, viewFlowInnerButton ); 

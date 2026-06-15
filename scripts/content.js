@@ -8,39 +8,43 @@ const GETSESSION = "getSession";
 const BUTTON_SECTION_STYLE = "display: flex; flex-direction: row; flex-wrap: nowrap; gap: 10px; ";
 const BUTTON_STYLE = "background-color: blueviolet!important; color: white!important; ";
 
-let sessionId, flowDefinition;
+let sessionId;
 
-let handleChanges = function( mutationList, observer ) { 
-    // look for flow designer with canvas
-    let flowDesigner = document.querySelectorAll( "#graph-container DIV" );
-    // look for the Publish button
-    // let publishButton = document.querySelectorAll( "picasa-button[data-testid='publish-button']" );
-    if( ! flowDesigner || flowDesigner.length == 0 ) {
-        return;
-    }
-    // if( flowDesigner.length <= 1 || ! flowDesigner[ 1 ] || flowDesigner[ 1 ].childNodes.length < 1 
-    //         || flowDesigner[ 1 ].childNodes[ 0 ].tagName !== "CANVAS" ) {
-    //     return;
-    // }
-    
-    let terminateOption = document.querySelector( "#flow-designer-layout > div > div > div > div"
-                                        + " > div:nth-child(7) > div > picasa-text[type='body2']" );
-    if( ! terminateOption ) {
-        return;
-    }
-    
-    // skip if extension button is present
-    let toggleFlowButton = document.getElementById( "toggleFlowButton" );
-    if( toggleFlowButton || sessionId ) {
+// Selectors for the Amazon Connect flow designer. Connect is a single-page app
+// whose internal markup changes between releases, so every DOM hook lives here
+// in one place. These target data-testid attributes (which AWS ships for test
+// automation) instead of positional/nth-child chains, which broke when the
+// designer was rebuilt from picasa-* elements onto lily-* + data-testid markup.
+const SELECTORS = {
+    // the flow designer canvas container; present once the designer has rendered
+    graphContainer: '[data-testid="graph-container"]',
+    // overall designer area, used as the diagram iframe parent and for sizing
+    designerContainer: '[data-testid="designer-page-container"]',
+    // toolbar row holding Save/Publish/export; the extension injects its buttons here
+    flowActionButtons: '[data-testid="flow-action-buttons"]',
+};
+
+let handleChanges = function() {
+    // wait until the flow designer canvas has rendered
+    if( ! document.querySelector( SELECTORS.graphContainer ) ) {
         return;
     }
 
-    // console.log( mutationList );
+    // skip if our button is already present, or the session was already fetched
+    if( document.getElementById( "toggleFlowButton" ) || sessionId ) {
+        return;
+    }
+
     getSessionId();
 };
 
-const observer = new MutationObserver( handleChanges );
-const elementToTrack = document.body; //document.querySelector( '.connect-layout-container' );
+// debounce the observer so a burst of SPA mutations triggers a single check
+let observerDebounceTimer;
+const observer = new MutationObserver( () => {
+    clearTimeout( observerDebounceTimer );
+    observerDebounceTimer = setTimeout( handleChanges, 200 );
+} );
+const elementToTrack = document.body;
 if( elementToTrack ) {
     observer.observe( elementToTrack, { childList: true, subtree: true } );
 }
@@ -115,19 +119,25 @@ function getFlowDefinition( sessionId ) {
 }
 
 let instantiationTimer;
+let prepareAttempts = 0;
+const MAX_PREPARE_ATTEMPTS = 15;
 function prepareForDiagram( flowDefinitionParam ) {
-    let flowDesignerLayoutDiv = document.getElementById( "flow-designer-layout" );
-    let helpImproveText = document.querySelectorAll( "picasa-button[size='small']" );
-    if( ! flowDesignerLayoutDiv && ( ! helpImproveText || helpImproveText.length == 0 ) ) {
-        // button not created, try again in 2 secs
+    let containerToAddButton = document.querySelector( SELECTORS.flowActionButtons )
+                            ?? document.querySelector( SELECTORS.designerContainer );
+    if( ! containerToAddButton ) {
+        // toolbar not rendered yet; retry a bounded number of times so a markup
+        // change can't spin this timer forever
+        if( prepareAttempts++ >= MAX_PREPARE_ATTEMPTS ) {
+            console.error( "Amazon Connect Flow Extension: flow designer toolbar not found; giving up." );
+            return;
+        }
         instantiationTimer = setTimeout( () => {
             prepareForDiagram( flowDefinitionParam );
         }, 2000 );
         return;
     }
     clearTimeout( instantiationTimer );
-
-    let containerToAddButton = flowDesignerLayoutDiv ?? helpImproveText[ 0 ].parentNode;
+    prepareAttempts = 0;
 
     let buttonContainer = document.createElement( "div" );
     buttonContainer.setAttribute( "style", BUTTON_SECTION_STYLE );
@@ -179,7 +189,8 @@ function showDiagram( flowDefinitionParam, sourceButton ) {
     }
 
     if( ! flowIframe ) {
-        let designerLayout = document.getElementById( "flow-designer-layout" );
+        let designerContainer = document.querySelector( SELECTORS.designerContainer )
+                            ?? document.querySelector( SELECTORS.graphContainer );
         // append iframe
         let popupSrc = chrome.runtime.getURL( "popup.html" );
         flowIframe = document.createElement( "iframe" );
@@ -188,11 +199,10 @@ function showDiagram( flowDefinitionParam, sourceButton ) {
         flowIframe.style.top = "110px";
         flowIframe.style.left = "60px";
         flowIframe.style.zIndex = "999";
-        flowIframe.setAttribute( "width", designerLayout.offsetWidth );
-        flowIframe.setAttribute( "height", designerLayout.offsetHeight );
-        // flowIframe.style.marginLeft = "5rem";
+        flowIframe.setAttribute( "width", designerContainer.offsetWidth );
+        flowIframe.setAttribute( "height", designerContainer.offsetHeight );
         flowIframe.src = popupSrc;
-        designerLayout.appendChild( flowIframe );
+        designerContainer.appendChild( flowIframe );
     } else {
         flowIframe.style.display = "block";
     }

@@ -176,16 +176,186 @@
         return returnWordArray;
     }
 
+    // collapses whitespace and caps the flow text to a safe size
+    function prepareFlowData( resultData ) {
+        let data = resultData.replaceAll( '\t', ' ' ).replaceAll( '   ', ' ' );
+        if( data.length > MAX_DATA_CHARS ) {
+            data = data.substring( 0, MAX_DATA_CHARS );
+        }
+        return data;
+    }
+
+    // Supported AI providers. Each is called directly from the browser with the
+    // user's own key (Ollama runs locally and needs none). Models are editable
+    // here; the popup exposes them in a dropdown.
+    const PROVIDERS = {
+        openai: {
+            label: "OpenAI (GPT)",
+            needsKey: true,
+            keyLabel: "OpenAI API key",
+            defaultModel: "gpt-4o-mini",
+            models: [ "gpt-4o-mini", "gpt-4o" ],
+        },
+        anthropic: {
+            label: "Anthropic (Claude)",
+            needsKey: true,
+            keyLabel: "Anthropic API key",
+            defaultModel: "claude-opus-4-8",
+            models: [ "claude-opus-4-8", "claude-sonnet-4-6", "claude-haiku-4-5" ],
+        },
+        gemini: {
+            label: "Google (Gemini)",
+            needsKey: true,
+            keyLabel: "Google AI API key",
+            defaultModel: "gemini-1.5-flash",
+            models: [ "gemini-1.5-flash", "gemini-1.5-pro", "gemini-2.0-flash" ],
+        },
+        ollama: {
+            label: "Ollama (local)",
+            needsKey: false,
+            keyLabel: "",
+            defaultModel: "llama3.1",
+            models: [ "llama3.1", "llama3.2", "mistral", "qwen2.5" ],
+        },
+    };
+
+    // builds the HTTP request ({ url, headers, body }) for the chosen provider.
+    // Bodies are built with JSON.stringify so the flow text is escaped correctly
+    // and reaches the model verbatim.
+    function buildProviderRequest( { provider, model, apiKey, resultData, prompt,
+            systemPrompt = GPT_SYSTEM_PROMPT } ) {
+        const data = prepareFlowData( resultData );
+        const userContent = `${prompt} ${data}`;
+
+        switch( provider ) {
+            case "openai":
+                return {
+                    url: "https://api.openai.com/v1/chat/completions",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": `Bearer ${apiKey}`,
+                    },
+                    body: JSON.stringify( {
+                        model,
+                        messages: [
+                            { role: "system", content: systemPrompt },
+                            { role: "user", content: userContent },
+                        ],
+                        max_tokens: GPT_DEFAULTS.max_tokens,
+                        temperature: GPT_DEFAULTS.temperature,
+                        top_p: GPT_DEFAULTS.top_p,
+                    } ),
+                };
+            case "anthropic":
+                return {
+                    url: "https://api.anthropic.com/v1/messages",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "x-api-key": apiKey,
+                        "anthropic-version": "2023-06-01",
+                        // opt in to calling the API directly from a browser
+                        "anthropic-dangerous-direct-browser-access": "true",
+                    },
+                    // current Claude models reject temperature/top_p; system is a
+                    // top-level field, not a message
+                    body: JSON.stringify( {
+                        model,
+                        max_tokens: GPT_DEFAULTS.max_tokens,
+                        system: systemPrompt,
+                        messages: [ { role: "user", content: userContent } ],
+                    } ),
+                };
+            case "gemini":
+                return {
+                    url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+                    headers: {
+                        "Content-Type": "application/json",
+                        "x-goog-api-key": apiKey,
+                    },
+                    body: JSON.stringify( {
+                        systemInstruction: { parts: [ { text: systemPrompt } ] },
+                        contents: [ { role: "user", parts: [ { text: userContent } ] } ],
+                        generationConfig: {
+                            maxOutputTokens: GPT_DEFAULTS.max_tokens,
+                            temperature: GPT_DEFAULTS.temperature,
+                        },
+                    } ),
+                };
+            case "ollama":
+                return {
+                    url: "http://localhost:11434/api/chat",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify( {
+                        model,
+                        messages: [
+                            { role: "system", content: systemPrompt },
+                            { role: "user", content: userContent },
+                        ],
+                        stream: false,
+                    } ),
+                };
+            default:
+                throw new Error( `Unknown provider: ${provider}` );
+        }
+    }
+
+    // extracts { text } or { error } from a provider's parsed JSON response
+    function parseProviderResponse( provider, json ) {
+        const error = json?.error?.message
+            ?? ( typeof json?.error === "string" ? json.error : undefined );
+        if( error ) {
+            return { error };
+        }
+
+        let text;
+        switch( provider ) {
+            case "openai":
+                text = json?.choices?.[ 0 ]?.message?.content;
+                break;
+            case "anthropic":
+                text = Array.isArray( json?.content )
+                    ? json.content.map( b => b?.text ?? "" ).join( "" )
+                    : undefined;
+                break;
+            case "gemini":
+                text = json?.candidates?.[ 0 ]?.content?.parts
+                    ?.map( p => p?.text ?? "" ).join( "" );
+                break;
+            case "ollama":
+                text = json?.message?.content;
+                break;
+        }
+        return { text };
+    }
+
+    // summarizes a flow's actions for the left-hand summary column
+    function summarizeActions( actions ) {
+        const list = actions || [];
+        const typeCounts = {};
+        let transitionCount = 0;
+        for( const action of list ) {
+            const label = ACTION_TYPE_MAP.get( action.Type ) ?? action.Type;
+            typeCounts[ label ] = ( typeCounts[ label ] || 0 ) + 1;
+            const transitions = action.Transitions || {};
+            if( transitions.NextAction ) {
+                transitionCount++;
+            }
+            if( Array.isArray( transitions.Conditions ) ) {
+                transitionCount += transitions.Conditions.length;
+            }
+            if( Array.isArray( transitions.Errors ) ) {
+                transitionCount += transitions.Errors.length;
+            }
+        }
+        return { actionCount: list.length, transitionCount, typeCounts };
+    }
+
     // builds the OpenAI chat-completions request body. Using JSON.stringify (not
     // string concatenation) means the flow text is escaped correctly and reaches
     // the model verbatim.
     function buildChatCompletionPayload( { resultData, prompt, model = GPT_MODEL,
             systemPrompt = GPT_SYSTEM_PROMPT, options = {} } ) {
-        // collapse runs of whitespace; JSON.stringify handles all escaping
-        let data = resultData.replaceAll( '\t', ' ' ).replaceAll( '   ', ' ' );
-        if( data.length > MAX_DATA_CHARS ) {
-            data = data.substring( 0, MAX_DATA_CHARS );
-        }
+        const data = prepareFlowData( resultData );
 
         const params = { ...GPT_DEFAULTS, ...options };
         return JSON.stringify( {
@@ -208,10 +378,14 @@
         GPT_SYSTEM_PROMPT,
         MAX_DATA_CHARS,
         GPT_DEFAULTS,
+        PROVIDERS,
         removePrefixes,
         getDescriptionOfStructure,
         getFullDescription,
         wordWrapTextIntoRows,
         buildChatCompletionPayload,
+        buildProviderRequest,
+        parseProviderResponse,
+        summarizeActions,
     };
 } ) );

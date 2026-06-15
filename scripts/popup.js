@@ -30,11 +30,17 @@ const ROUTING_OFFSET_STEP = 2, ROUTING_OFFSET_BUCKETS = 8;
 let lineRoutingOffset = 0;
 // ACTION_TYPE_MAP and the pure description/word-wrap/payload helpers are
 // provided by scripts/flowUtils.js, loaded before this script in popup.html.
-const KEY = 'openAIKey';
 const DEFAULT_PROMPT = "Please examine the Amazon Connect contact flow described below, \
 say what the entire flow's purpose seems to be, list the possible outcomes of this flow, \
 identify decision-making elements then \
 make improvement suggestions for any potential issues you identify.";
+
+// chrome.storage keys: the selected provider, plus a per-provider key and model
+const PROVIDER_PREF_KEY = 'aiProvider';
+const providerKeyName = ( id ) => `key_${ id }`;
+const providerModelName = ( id ) => `model_${ id }`;
+// the most recent flow definition table, reused when the user clicks "Explain"
+let lastFlowTable = '';
 
 // wire button events
 document.getElementById( "zoomIn" ).addEventListener( 'click', function() { zoomIn(); } );
@@ -42,12 +48,15 @@ document.getElementById( "zoomOut" ).addEventListener( 'click', function() { zoo
 document.getElementById( "printSvg" ).addEventListener( 'click', function() { printSvg(); } );
 document.getElementById( "save" ).addEventListener( 'click', function() { save(); } );
 
-document.getElementById( "flow" ).addEventListener( 'dblclick', function() { 
-    zoomIn(); 
+document.getElementById( "flow" ).addEventListener( 'dblclick', function() {
+    zoomIn();
     document.getElementById( "theSvg" ).scrollTo( 0, 1000 );
 } );
 
 document.getElementById( "setKey" ).addEventListener( 'click', function() { setKey(); } );
+document.getElementById( "askAI" ).addEventListener( 'click', function() { askAI(); } );
+document.getElementById( "providerSelect" ).addEventListener( 'change', function() { onProviderChange(); } );
+initProviderUI();
 
 chrome.runtime.onMessage.addListener(
     function( request, sender, sendResponse ) {
@@ -130,8 +139,7 @@ function setFlow( flowDefinition, displayType ) {
     // display diagram SVG or definition table
     let flowDivElement = document.getElementById( "flow" );
     let flowButtonBar = document.getElementById( "flowButtonBar" );
-    let gptBar = document.getElementById( "gpt" );
-    let flowExplainer = document.getElementById( "flowExplainer" );
+    let defTop = document.getElementById( "defTop" );
     let flowSvg = document.getElementById( "theSvg" );
     let flowTableContainer = document.getElementById( "flowTableContainer" );
     if( displayType === "Flow Definition" ) {
@@ -141,22 +149,19 @@ function setFlow( flowDefinition, displayType ) {
         if( flowSvg ) {
             flowSvg.style.display = "none";
         }
-        if( gptBar ) {
-            gptBar.style.display = "block";
-        }
-        if( flowExplainer ) {
-            flowExplainer.style.display = "block";
+        if( defTop ) {
+            defTop.style.display = "grid";
         }
 
+        // populate the left-hand summary card
+        renderFlowSummary( flowName, flowDescription, contactFlowContent.Actions );
+
     } else {
-        flowButtonBar.style.display = "block";
-        if( gptBar ) {
-            gptBar.style.display = "none";
+        flowButtonBar.style.display = "flex";
+        if( defTop ) {
+            defTop.style.display = "none";
         }
-        if( flowExplainer ) {
-            flowExplainer.style.display = "none";
-        }
-        
+
         flowSvg = getNewSVG( flowName, flowDescription );
         if( flowTableContainer ) {
             flowTableContainer.style.display = "none";
@@ -296,15 +301,13 @@ function setFlow( flowDefinition, displayType ) {
                              + '</tbody></table><br />';
         flowTableContainer.innerHTML = table;
 
-        // add SVG to the document
+        // add the table to the document
         flowDivElement.appendChild( flowTableContainer );
 
-        const spinner = document.getElementById( "spinner" );
-        spinner.style.display = "inline-block";
-        let responseSpan = document.getElementById( "response" );
-        responseSpan.innerText = '';
-
-        requestFlowExplanation( stepByStepMDTable );
+        // keep the table so "Explain this flow" can send it to the chosen provider
+        lastFlowTable = stepByStepMDTable;
+        document.getElementById( "response" ).innerText = '';
+        document.getElementById( "error" ).innerText = '';
 
         return;
     }
@@ -1025,129 +1028,202 @@ function save() {
     document.body.removeChild( downloadLink );
 }
 
-function setKey() {
-    const errorSpan = document.querySelector( "#error" );
-    errorSpan.innerText = "";
+function escapeHtml( value ) {
+    return String( value ?? "" )
+        .replaceAll( "&", "&amp;" )
+        .replaceAll( "<", "&lt;" )
+        .replaceAll( ">", "&gt;" )
+        .replaceAll( '"', "&quot;" );
+}
 
-    const openAIKeyInput = document.querySelector( "input#openAIKey" );
+// renders the left-hand summary card: name, description, counts, and a
+// breakdown of element types
+function renderFlowSummary( flowName, flowDescription, actions ) {
+    const el = document.getElementById( "flowSummary" );
+    if( ! el ) {
+        return;
+    }
+    const summary = summarizeActions( actions );
+    const typeRows = Object.entries( summary.typeCounts )
+        .sort( ( a, b ) => b[ 1 ] - a[ 1 ] )
+        .map( ( [ type, count ] ) =>
+            `<div class="type-row"><span>${ escapeHtml( type ) }</span><span>${ count }</span></div>` )
+        .join( "" );
 
-    chrome.storage.local.set( { [ KEY ]: openAIKeyInput.value } ).then( () => {
-        errorSpan.innerText = "OpenAI key saved.";
+    el.innerHTML =
+        `<div class="summary-name">${ escapeHtml( flowName ) }</div>`
+        + ( flowDescription ? `<div class="summary-desc">${ escapeHtml( flowDescription ) }</div>` : "" )
+        + `<div class="summary-stats">`
+        + `<div class="stat"><div class="num">${ summary.actionCount }</div><div class="lbl">Blocks</div></div>`
+        + `<div class="stat"><div class="num">${ summary.transitionCount }</div><div class="lbl">Branches</div></div>`
+        + `<div class="stat"><div class="num">${ Object.keys( summary.typeCounts ).length }</div><div class="lbl">Types</div></div>`
+        + `</div>`
+        + `<div class="type-list">${ typeRows }</div>`;
+}
+
+// ---- AI provider UI + dispatch -------------------------------------------
+
+// populates the provider dropdown and restores the last selection
+function initProviderUI() {
+    const providerSelect = document.getElementById( "providerSelect" );
+    for( const [ id, cfg ] of Object.entries( PROVIDERS ) ) {
+        const option = document.createElement( "option" );
+        option.value = id;
+        option.textContent = cfg.label;
+        providerSelect.appendChild( option );
+    }
+
+    chrome.storage.local.get( PROVIDER_PREF_KEY ).then( stored => {
+        const saved = stored?.[ PROVIDER_PREF_KEY ];
+        if( saved && PROVIDERS[ saved ] ) {
+            providerSelect.value = saved;
+        }
+        onProviderChange();
     } );
 }
 
-// reads the stored OpenAI key, then asks GPT to explain the flow
-function requestFlowExplanation( stepByStepMDTable ) {
+// called when the provider changes: refresh the model list, key field, and
+// persist the selection
+function onProviderChange() {
+    const providerId = document.getElementById( "providerSelect" ).value;
+    const cfg = PROVIDERS[ providerId ];
+    const modelSelect = document.getElementById( "modelSelect" );
+    const keyRow = document.getElementById( "keyRow" );
+    const keyLabel = document.getElementById( "keyLabel" );
+    const apiKeyInput = document.getElementById( "apiKeyInput" );
+
+    chrome.storage.local.set( { [ PROVIDER_PREF_KEY ]: providerId } );
+
+    // rebuild the model options, restoring any stored choice
+    modelSelect.innerHTML = "";
+    cfg.models.forEach( model => {
+        const option = document.createElement( "option" );
+        option.value = model;
+        option.textContent = model;
+        modelSelect.appendChild( option );
+    } );
+
+    // local providers (Ollama) need no key
+    keyRow.style.display = cfg.needsKey ? "block" : "none";
+    keyLabel.textContent = cfg.keyLabel;
+    apiKeyInput.value = "";
+
+    chrome.storage.local.get( [ providerModelName( providerId ), providerKeyName( providerId ) ] )
+        .then( stored => {
+            const savedModel = stored?.[ providerModelName( providerId ) ];
+            modelSelect.value = ( savedModel && cfg.models.includes( savedModel ) )
+                ? savedModel : cfg.defaultModel;
+            if( cfg.needsKey && stored?.[ providerKeyName( providerId ) ] ) {
+                apiKeyInput.value = stored[ providerKeyName( providerId ) ];
+            }
+        } );
+}
+
+// saves the API key for the currently selected provider
+function setKey() {
+    const errorSpan = document.getElementById( "error" );
+    errorSpan.innerText = "";
+
+    const providerId = document.getElementById( "providerSelect" ).value;
+    const apiKeyInput = document.getElementById( "apiKeyInput" );
+
+    chrome.storage.local.set( { [ providerKeyName( providerId ) ]: apiKeyInput.value } ).then( () => {
+        errorSpan.style.color = "#2e7d32";
+        errorSpan.innerText = `${ PROVIDERS[ providerId ].label } key saved.`;
+    } );
+}
+
+// reads the selected provider/model/key, then asks the model to explain the flow
+function askAI() {
     const spinner = document.getElementById( "spinner" );
     const responseSpan = document.getElementById( "response" );
     const errorSpan = document.getElementById( "error" );
+    errorSpan.style.color = "#c62828";
+    errorSpan.innerText = "";
 
-    chrome.storage.local.get( KEY ).then( stored => {
-        let openAIKey = stored?.[ KEY ];
-        if( ! openAIKey ) {
-            spinner.style.display = "none";
-            responseSpan.innerText = '';
-            errorSpan.innerText = "Please set an OpenAI key!";
+    if( ! lastFlowTable ) {
+        errorSpan.innerText = "Open a flow definition first.";
+        return;
+    }
+
+    const providerId = document.getElementById( "providerSelect" ).value;
+    const model = document.getElementById( "modelSelect" ).value;
+    const cfg = PROVIDERS[ providerId ];
+
+    // persist the model choice
+    chrome.storage.local.set( { [ providerModelName( providerId ) ]: model } );
+
+    chrome.storage.local.get( providerKeyName( providerId ) ).then( stored => {
+        const apiKey = stored?.[ providerKeyName( providerId ) ];
+        if( cfg.needsKey && ! apiKey ) {
+            errorSpan.innerText = `Please set a ${ cfg.label } key.`;
             return;
         }
 
-        responseSpan.innerText = 'Asking GPT to explain current flow...';
-
-        let dataObject = {
-            currentURL: window.location.href,
-            resultData: stepByStepMDTable,
-            prompt: DEFAULT_PROMPT
-        };
-        sendToGPT( dataObject, openAIKey );
+        sendToProvider( {
+            provider: providerId,
+            model,
+            apiKey,
+            resultData: lastFlowTable,
+            prompt: DEFAULT_PROMPT,
+        } );
     } );
 }
 
-function sendToGPT( dataObject, openAIKey ) {
+async function sendToProvider( { provider, model, apiKey, resultData, prompt } ) {
     const spinner = document.getElementById( "spinner" );
     const responseSpan = document.getElementById( "response" );
-    // const errorSpan = document.getElementById( "error" );
+    const errorSpan = document.getElementById( "error" );
+    const label = PROVIDERS[ provider ].label;
+
+    // reuse a recent answer (5 min) for the same provider/model/flow
+    const cacheKey = JSON.stringify( { provider, model, resultData, prompt } );
+    const cached = sessionStorage.getItem( cacheKey );
+    if( cached ) {
+        const parsed = JSON.parse( cached );
+        if( Math.abs( Date.now() - parsed.cachedDate ) < 300000 ) {
+            responseSpan.innerText = `${ label } (cached): ${ parsed.text }`;
+            return;
+        }
+    }
+
+    let request;
     try {
-        if( ! dataObject ) {
-            responseSpan.innerText = 'No data received from current page.';
-            spinner.style.display = "none";
-            return;
-        }
-
-        let { currentURL, resultData, prompt } = dataObject;
-
-        if( ! resultData ) {
-            responseSpan.innerText = 'No data to send.';
-            spinner.style.display = "none";
-            return;
-        }
-
-        // attempt to retrieve previously stored response
-        const cacheKey = JSON.stringify( { currentURL, resultData, prompt } );
-        const cachedResponse = sessionStorage.getItem( cacheKey );
-        if( cachedResponse ) {
-            let parsedCachedResponse = JSON.parse( cachedResponse );
-
-            // only use cached response if newer than 5 min
-            let cacheAgeMs = Math.abs( Date.now() - parsedCachedResponse.cachedDate );
-            if( cacheAgeMs < 300000 ) {
-                // display response 
-                responseSpan.innerText = 'OpenAI (cached response): ' + parsedCachedResponse.parsedResponse;
-                spinner.style.display = "none";
-                return;
-            }
-        }
-
-        // build prompt with current page data in a request
-        let payload = buildChatCompletionPayload( { resultData, prompt } );
-
-        // prepare request
-        let url = "https://api.openai.com/v1/chat/completions";
-        let xhr = new XMLHttpRequest();
-        xhr.open( "POST", url );
-        xhr.setRequestHeader( "Content-Type", "application/json" );
-        xhr.setRequestHeader( "Authorization", "Bearer " + openAIKey );
-
-        // submit request and receive response
-        responseSpan.innerText = 'Waiting for OpenAI response...';
-        xhr.onreadystatechange = function () {
-            if( xhr.readyState === 4 ) {
-                // console.log( xhr.status );
-                // console.log( xhr.responseText );
-                let open_ai_response = xhr.responseText;
-                // console.log( open_ai_response );
-
-                let parsedResponse = JSON.parse( open_ai_response );
-
-                console.log( parsedResponse.usage );
-
-                if( parsedResponse.error ) {
-                    parsedResponse = parsedResponse.error.message + ` (${parsedResponse.error.type})`;
-
-                } else {
-                    let finishReason = parsedResponse.choices[ 0 ].finish_reason;
-                    parsedResponse = parsedResponse.choices[ 0 ].message.content;
-                    // The token count of prompt + max_tokens will not exceed the model's context length. 
-                    if( finishReason == 'length' ) {
-                        parsedResponse = parsedResponse + ' (RESPONSE TRUNCATED DUE TO LIMIT)';
-                    }
-                }
-
-                // store response in local cache
-                const cacheKey = JSON.stringify( { currentURL, resultData, prompt } );
-                sessionStorage.setItem( cacheKey, JSON.stringify( { 
-                                                cachedDate: Date.now() 
-                                                , parsedResponse } ) 
-                                        );
-
-                // display response 
-                responseSpan.innerText = 'OpenAI: ' + parsedResponse;
-                spinner.style.display = "none";
-            }
-        };
-
-        xhr.send( payload );
+        request = buildProviderRequest( { provider, model, apiKey, resultData, prompt } );
     } catch( e ) {
-        responseSpan.innerText = e.message;
+        errorSpan.innerText = e.message;
+        return;
+    }
+
+    spinner.style.display = "inline-block";
+    responseSpan.innerText = `Waiting for ${ label }...`;
+
+    try {
+        const httpResponse = await fetch( request.url, {
+            method: "POST",
+            headers: request.headers,
+            body: request.body,
+        } );
+        const json = await httpResponse.json();
+        const { text, error } = parseProviderResponse( provider, json );
+
+        if( error ) {
+            errorSpan.innerText = `${ label }: ${ error }`;
+            responseSpan.innerText = "";
+        } else if( ! text ) {
+            errorSpan.innerText = `${ label } returned no content.`;
+            responseSpan.innerText = "";
+        } else {
+            responseSpan.innerText = `${ label }: ${ text }`;
+            sessionStorage.setItem( cacheKey, JSON.stringify( { cachedDate: Date.now(), text } ) );
+        }
+    } catch( e ) {
+        // Ollama is the usual culprit here (not running, or origin not allowed)
+        errorSpan.innerText = provider === "ollama"
+            ? `Could not reach Ollama at localhost:11434. Is it running, and is the extension allowed via OLLAMA_ORIGINS?`
+            : `Request to ${ label } failed: ${ e.message }`;
+        responseSpan.innerText = "";
+    } finally {
         spinner.style.display = "none";
     }
 }

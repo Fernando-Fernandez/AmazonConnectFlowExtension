@@ -7,11 +7,15 @@ const {
     ACTION_TYPE_MAP,
     GPT_MODEL,
     MAX_DATA_CHARS,
+    PROVIDERS,
     removePrefixes,
     getDescriptionOfStructure,
     getFullDescription,
     wordWrapTextIntoRows,
     buildChatCompletionPayload,
+    buildProviderRequest,
+    parseProviderResponse,
+    summarizeActions,
 } = require( "../scripts/flowUtils.js" );
 
 test( "ACTION_TYPE_MAP maps known Connect action types to friendly labels", () => {
@@ -95,4 +99,75 @@ test( "buildChatCompletionPayload truncates oversized flow data", () => {
     const resultData = "x".repeat( MAX_DATA_CHARS + 500 );
     const content = JSON.parse( buildChatCompletionPayload( { resultData, prompt } ) ).messages[ 1 ].content;
     assert.equal( content.length, prompt.length + 1 + MAX_DATA_CHARS );
+} );
+
+test( "PROVIDERS lists the four supported providers with default models", () => {
+    assert.deepEqual( Object.keys( PROVIDERS ).sort(), [ "anthropic", "gemini", "ollama", "openai" ] );
+    assert.equal( PROVIDERS.anthropic.defaultModel, "claude-opus-4-8" );
+    assert.equal( PROVIDERS.ollama.needsKey, false );
+    assert.ok( PROVIDERS.openai.models.includes( "gpt-4o-mini" ) );
+} );
+
+test( "buildProviderRequest builds a valid OpenAI request", () => {
+    const req = buildProviderRequest( { provider: "openai", model: "gpt-4o-mini", apiKey: "sk-x", resultData: "flow text", prompt: "Explain:" } );
+    assert.equal( req.url, "https://api.openai.com/v1/chat/completions" );
+    assert.equal( req.headers.Authorization, "Bearer sk-x" );
+    const body = JSON.parse( req.body );
+    assert.equal( body.model, "gpt-4o-mini" );
+    assert.equal( body.messages[ 1 ].content, "Explain: flow text" );
+} );
+
+test( "buildProviderRequest builds a valid Anthropic request without sampling params", () => {
+    const req = buildProviderRequest( { provider: "anthropic", model: "claude-opus-4-8", apiKey: "sk-ant", resultData: "flow", prompt: "Explain:" } );
+    assert.equal( req.url, "https://api.anthropic.com/v1/messages" );
+    assert.equal( req.headers[ "x-api-key" ], "sk-ant" );
+    assert.equal( req.headers[ "anthropic-version" ], "2023-06-01" );
+    assert.equal( req.headers[ "anthropic-dangerous-direct-browser-access" ], "true" );
+    const body = JSON.parse( req.body );
+    assert.equal( body.model, "claude-opus-4-8" );
+    assert.ok( body.max_tokens > 0 );
+    assert.ok( typeof body.system === "string" );
+    assert.equal( body.messages[ 0 ].content, "Explain: flow" );
+    // current Claude models 400 on these
+    assert.ok( ! ( "temperature" in body ) );
+    assert.ok( ! ( "top_p" in body ) );
+} );
+
+test( "buildProviderRequest builds Gemini and Ollama requests", () => {
+    const gem = buildProviderRequest( { provider: "gemini", model: "gemini-1.5-flash", apiKey: "g-key", resultData: "f", prompt: "P:" } );
+    assert.ok( gem.url.includes( "gemini-1.5-flash:generateContent" ) );
+    assert.equal( gem.headers[ "x-goog-api-key" ], "g-key" );
+    assert.equal( JSON.parse( gem.body ).contents[ 0 ].parts[ 0 ].text, "P: f" );
+
+    const oll = buildProviderRequest( { provider: "ollama", model: "llama3.1", resultData: "f", prompt: "P:" } );
+    assert.equal( oll.url, "http://localhost:11434/api/chat" );
+    assert.equal( JSON.parse( oll.body ).stream, false );
+} );
+
+test( "buildProviderRequest throws on an unknown provider", () => {
+    assert.throws( () => buildProviderRequest( { provider: "nope", resultData: "x", prompt: "y" } ) );
+} );
+
+test( "parseProviderResponse extracts text per provider shape", () => {
+    assert.equal( parseProviderResponse( "openai", { choices: [ { message: { content: "hi" } } ] } ).text, "hi" );
+    assert.equal( parseProviderResponse( "anthropic", { content: [ { type: "text", text: "hi" } ] } ).text, "hi" );
+    assert.equal( parseProviderResponse( "gemini", { candidates: [ { content: { parts: [ { text: "hi" } ] } } ] } ).text, "hi" );
+    assert.equal( parseProviderResponse( "ollama", { message: { content: "hi" } } ).text, "hi" );
+} );
+
+test( "parseProviderResponse surfaces provider errors", () => {
+    assert.equal( parseProviderResponse( "openai", { error: { message: "bad key" } } ).error, "bad key" );
+    assert.equal( parseProviderResponse( "ollama", { error: "model not found" } ).error, "model not found" );
+} );
+
+test( "summarizeActions counts actions, transitions and types", () => {
+    const actions = [
+        { Type: "MessageParticipant", Transitions: { NextAction: "b", Errors: [ { NextAction: "c" } ] } },
+        { Type: "DisconnectParticipant", Transitions: {} },
+    ];
+    const s = summarizeActions( actions );
+    assert.equal( s.actionCount, 2 );
+    assert.equal( s.transitionCount, 2 );
+    assert.equal( s.typeCounts[ "Play" ], 1 );
+    assert.equal( s.typeCounts[ "Disconnect" ], 1 );
 } );

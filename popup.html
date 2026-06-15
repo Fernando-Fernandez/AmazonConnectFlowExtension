@@ -93,6 +93,9 @@
             cursor: pointer;
         }
         button.secondary { background-color: #e9e0f5; color: #4a148c; }
+        .quick-prompts { display: flex; flex-wrap: wrap; gap: 6px; }
+        .quick-prompts button { padding: 6px 10px; font-size: 12px; }
+        .quick-prompts button.primary-prompt { font-weight: 700; }
         #flowButtonBar { display: flex; gap: 8px; margin-bottom: 12px; }
         #flowExplainer { margin-top: 12px; }
         #response { white-space: pre-wrap; font-size: 13px; line-height: 1.45; }
@@ -175,9 +178,7 @@
                         <button id="setKey" class="secondary" >Save key</button>
                     </div>
                 </div>
-                <div>
-                    <button id="askAI" >Explain this flow</button>
-                </div>
+                <div id="quickPrompts" class="quick-prompts" ></div>
             </div>
             <div id="flowExplainer" >
                 <span id="error" style="font-weight: bold; color: #c62828;" ></span>

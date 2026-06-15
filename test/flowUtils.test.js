@@ -8,6 +8,7 @@ const {
     GPT_MODEL,
     MAX_DATA_CHARS,
     PROVIDERS,
+    QUICK_PROMPTS,
     removePrefixes,
     getDescriptionOfStructure,
     getFullDescription,
@@ -170,4 +171,16 @@ test( "summarizeActions counts actions, transitions and types", () => {
     assert.equal( s.transitionCount, 2 );
     assert.equal( s.typeCounts[ "Play" ], 1 );
     assert.equal( s.typeCounts[ "Disconnect" ], 1 );
+} );
+
+test( "QUICK_PROMPTS exposes the primary one-click prompts", () => {
+    assert.ok( Array.isArray( QUICK_PROMPTS ) && QUICK_PROMPTS.length >= 6 );
+    assert.equal( QUICK_PROMPTS[ 0 ].id, "explain" );
+    const ids = QUICK_PROMPTS.map( p => p.id );
+    for ( const expected of [ "explain", "summarize", "audit", "journey", "endings", "decisions" ] ) {
+        assert.ok( ids.includes( expected ), `missing prompt: ${ expected }` );
+    }
+    for ( const p of QUICK_PROMPTS ) {
+        assert.ok( p.label && typeof p.prompt === "string" && p.prompt.length > 20 );
+    }
 } );

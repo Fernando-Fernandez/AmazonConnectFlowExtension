@@ -30,16 +30,11 @@ const ROUTING_OFFSET_STEP = 2, ROUTING_OFFSET_BUCKETS = 8;
 let lineRoutingOffset = 0;
 // ACTION_TYPE_MAP and the pure description/word-wrap/payload helpers are
 // provided by scripts/flowUtils.js, loaded before this script in popup.html.
-const DEFAULT_PROMPT = "Please examine the Amazon Connect contact flow described below, \
-say what the entire flow's purpose seems to be, list the possible outcomes of this flow, \
-identify decision-making elements then \
-make improvement suggestions for any potential issues you identify.";
-
 // chrome.storage keys: the selected provider, plus a per-provider key and model
 const PROVIDER_PREF_KEY = 'aiProvider';
 const providerKeyName = ( id ) => `key_${ id }`;
 const providerModelName = ( id ) => `model_${ id }`;
-// the most recent flow definition table, reused when the user clicks "Explain"
+// the most recent flow definition table, reused when a quick-prompt is clicked
 let lastFlowTable = '';
 
 // wire button events
@@ -54,9 +49,9 @@ document.getElementById( "flow" ).addEventListener( 'dblclick', function() {
 } );
 
 document.getElementById( "setKey" ).addEventListener( 'click', function() { setKey(); } );
-document.getElementById( "askAI" ).addEventListener( 'click', function() { askAI(); } );
 document.getElementById( "providerSelect" ).addEventListener( 'change', function() { onProviderChange(); } );
 initProviderUI();
+initQuickPrompts();
 
 chrome.runtime.onMessage.addListener(
     function( request, sender, sendResponse ) {
@@ -1133,10 +1128,30 @@ function setKey() {
     } );
 }
 
-// reads the selected provider/model/key, then asks the model to explain the flow
-function askAI() {
-    const spinner = document.getElementById( "spinner" );
-    const responseSpan = document.getElementById( "response" );
+// builds the row of one-click prompt buttons; each sends its prompt to the
+// currently selected provider/model
+function initQuickPrompts() {
+    const container = document.getElementById( "quickPrompts" );
+    if( ! container ) {
+        return;
+    }
+    QUICK_PROMPTS.forEach( ( quickPrompt, index ) => {
+        const button = document.createElement( "button" );
+        button.type = "button";
+        button.textContent = quickPrompt.label;
+        button.title = quickPrompt.prompt;
+        if( index === 0 ) {
+            button.classList.add( "primary-prompt" );
+        } else {
+            button.classList.add( "secondary" );
+        }
+        button.addEventListener( "click", function() { askAI( quickPrompt.prompt ); } );
+        container.appendChild( button );
+    } );
+}
+
+// reads the selected provider/model/key, then asks the model the given prompt
+function askAI( prompt ) {
     const errorSpan = document.getElementById( "error" );
     errorSpan.style.color = "#c62828";
     errorSpan.innerText = "";
@@ -1165,7 +1180,7 @@ function askAI() {
             model,
             apiKey,
             resultData: lastFlowTable,
-            prompt: DEFAULT_PROMPT,
+            prompt: prompt ?? QUICK_PROMPTS[ 0 ].prompt,
         } );
     } );
 }

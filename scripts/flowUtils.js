@@ -52,6 +52,52 @@
         presence_penalty: 0,
     };
 
+    // one-click prompts shown as buttons in the AI panel. The flow definition
+    // table is appended after the prompt text, so each ends by pointing at it.
+    const QUICK_PROMPTS = [
+        {
+            id: "explain",
+            label: "Explain",
+            prompt: "Please examine the Amazon Connect contact flow described below, "
+                + "say what the entire flow's purpose seems to be, list the possible outcomes of this flow, "
+                + "identify decision-making elements then make improvement suggestions for any potential "
+                + "issues you identify.",
+        },
+        {
+            id: "summarize",
+            label: "Summarize",
+            prompt: "In one short paragraph, summarize what this Amazon Connect contact flow does in plain "
+                + "language for a non-technical reader. The flow is described below.",
+        },
+        {
+            id: "audit",
+            label: "Audit issues",
+            prompt: "Audit this Amazon Connect contact flow for problems: dead-end blocks with no Disconnect, "
+                + "branches with no error handling, unreachable blocks, possible infinite loops, and hardcoded "
+                + "values. List each issue with its element id and a recommended fix. The flow is described below.",
+        },
+        {
+            id: "journey",
+            label: "Customer journey",
+            prompt: "Describe the caller's experience through this Amazon Connect contact flow step by step, "
+                + "from entry to each possible ending, as a numbered journey. The flow is described below.",
+        },
+        {
+            id: "endings",
+            label: "List endings",
+            prompt: "List every way this Amazon Connect contact flow can terminate (disconnect, transfer to "
+                + "queue/flow/phone number, callback, end flow) and the conditions that lead to each. The flow "
+                + "is described below.",
+        },
+        {
+            id: "decisions",
+            label: "Decisions",
+            prompt: "List every decision point (Check contact attributes / Get customer input) in this Amazon "
+                + "Connect contact flow and explain what each branch or condition does and where it leads. The "
+                + "flow is described below.",
+        },
+    ];
+
     function removePrefixes( value ) {
         // values are usually strings, but Connect parameters can also hold
         // numbers/booleans; coerce so .replaceAll never throws (the value is
@@ -379,6 +425,7 @@
         MAX_DATA_CHARS,
         GPT_DEFAULTS,
         PROVIDERS,
+        QUICK_PROMPTS,
         removePrefixes,
         getDescriptionOfStructure,
         getFullDescription,

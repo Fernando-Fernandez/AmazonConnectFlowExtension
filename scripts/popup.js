@@ -1173,7 +1173,7 @@ function updateActiveConfig() {
     const providerId = document.getElementById( "providerSelect" ).value;
     const model = document.getElementById( "modelSelect" ).value;
     el.textContent = ( providerId && PROVIDERS[ providerId ] )
-        ? `${ PROVIDERS[ providerId ].label } · ${ model }` : "";
+        ? `${ PROVIDERS[ providerId ].label } - ${ model }` : "";
 }
 
 // asks the model a prompt: the given one (from a quick-prompt button) or, when

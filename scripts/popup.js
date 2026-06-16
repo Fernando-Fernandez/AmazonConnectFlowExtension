@@ -34,10 +34,8 @@ let lineRoutingOffset = 0;
 const PROVIDER_PREF_KEY = 'aiProvider';
 const providerKeyName = ( id ) => `key_${ id }`;
 const providerModelName = ( id ) => `model_${ id }`;
-// the most recent flow definition table, reused when a quick-prompt is clicked
+// the most recent flow definition table, reused when a prompt is submitted
 let lastFlowTable = '';
-// the prompt the user has selected (defaults to the first quick prompt)
-let selectedPrompt = '';
 
 // wire button events
 document.getElementById( "zoomIn" ).addEventListener( 'click', function() { zoomIn(); } );
@@ -1142,22 +1140,25 @@ function setKey() {
 // active prompt (the "Ask AI" button then sends it)
 function initQuickPrompts() {
     const container = document.getElementById( "quickPrompts" );
+    const promptInput = document.getElementById( "promptInput" );
     if( ! container ) {
         return;
     }
-    selectedPrompt = QUICK_PROMPTS[ 0 ].prompt;
-    QUICK_PROMPTS.forEach( ( quickPrompt, index ) => {
+    // seed the editable input with the first prompt so "Ask AI" works as-is
+    if( promptInput ) {
+        promptInput.value = QUICK_PROMPTS[ 0 ].prompt;
+    }
+    QUICK_PROMPTS.forEach( ( quickPrompt ) => {
         const button = document.createElement( "button" );
         button.type = "button";
         button.textContent = quickPrompt.label;
         button.title = quickPrompt.prompt;
-        if( index === 0 ) {
-            button.classList.add( "active" );
-        }
+        // copy the preset into the editable input, then submit it immediately
         button.addEventListener( "click", function() {
-            selectedPrompt = quickPrompt.prompt;
-            container.querySelectorAll( "button" ).forEach( b => b.classList.remove( "active" ) );
-            button.classList.add( "active" );
+            if( promptInput ) {
+                promptInput.value = quickPrompt.prompt;
+            }
+            askAI( quickPrompt.prompt );
         } );
         container.appendChild( button );
     } );
@@ -1175,7 +1176,8 @@ function updateActiveConfig() {
         ? `${ PROVIDERS[ providerId ].label } · ${ model }` : "";
 }
 
-// reads the selected provider/model/key, then asks the model the active prompt
+// asks the model a prompt: the given one (from a quick-prompt button) or, when
+// called from the "Ask AI" button, whatever is in the editable prompt input
 function askAI( prompt ) {
     const errorSpan = document.getElementById( "error" );
     errorSpan.style.color = "#c62828";
@@ -1183,6 +1185,13 @@ function askAI( prompt ) {
 
     if( ! lastFlowTable ) {
         errorSpan.innerText = "Open a flow definition first.";
+        return;
+    }
+
+    const promptInput = document.getElementById( "promptInput" );
+    const finalPrompt = ( prompt ?? promptInput?.value ?? "" ).trim();
+    if( ! finalPrompt ) {
+        errorSpan.innerText = "Enter a prompt, or pick one above.";
         return;
     }
 
@@ -1202,7 +1211,7 @@ function askAI( prompt ) {
             model,
             apiKey,
             resultData: lastFlowTable,
-            prompt: prompt ?? selectedPrompt ?? QUICK_PROMPTS[ 0 ].prompt,
+            prompt: finalPrompt,
         } );
     } );
 }

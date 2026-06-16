@@ -239,8 +239,8 @@
             label: "OpenAI (GPT)",
             needsKey: true,
             keyLabel: "OpenAI API key",
-            defaultModel: "gpt-4o-mini",
-            models: [ "gpt-4o-mini", "gpt-4o" ],
+            defaultModel: "gpt-4.1-mini",
+            models: [ "gpt-4.1", "gpt-4.1-mini", "gpt-4.1-nano", "gpt-4o", "gpt-4o-mini" ],
         },
         anthropic: {
             label: "Anthropic (Claude)",

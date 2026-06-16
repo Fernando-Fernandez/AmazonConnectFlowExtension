@@ -184,3 +184,10 @@ test( "QUICK_PROMPTS exposes the primary one-click prompts", () => {
         assert.ok( p.label && typeof p.prompt === "string" && p.prompt.length > 20 );
     }
 } );
+
+test( "OpenAI provider lists the latest gpt-4.1 models", () => {
+    assert.equal( PROVIDERS.openai.defaultModel, "gpt-4.1-mini" );
+    for ( const m of [ "gpt-4.1", "gpt-4.1-mini", "gpt-4.1-nano" ] ) {
+        assert.ok( PROVIDERS.openai.models.includes( m ), `missing model: ${ m }` );
+    }
+} );

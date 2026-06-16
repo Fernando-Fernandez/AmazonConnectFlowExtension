@@ -36,6 +36,8 @@ const providerKeyName = ( id ) => `key_${ id }`;
 const providerModelName = ( id ) => `model_${ id }`;
 // the most recent flow definition table, reused when a quick-prompt is clicked
 let lastFlowTable = '';
+// the prompt the user has selected (defaults to the first quick prompt)
+let selectedPrompt = '';
 
 // wire button events
 document.getElementById( "zoomIn" ).addEventListener( 'click', function() { zoomIn(); } );
@@ -49,7 +51,17 @@ document.getElementById( "flow" ).addEventListener( 'dblclick', function() {
 } );
 
 document.getElementById( "setKey" ).addEventListener( 'click', function() { setKey(); } );
+document.getElementById( "askAI" ).addEventListener( 'click', function() { askAI(); } );
+document.getElementById( "openSetup" ).addEventListener( 'click', function() {
+    document.getElementById( "setupStatus" ).innerText = "";
+    document.getElementById( "setupDialog" ).showModal();
+} );
 document.getElementById( "providerSelect" ).addEventListener( 'change', function() { onProviderChange(); } );
+document.getElementById( "modelSelect" ).addEventListener( 'change', function() {
+    const providerId = document.getElementById( "providerSelect" ).value;
+    chrome.storage.local.set( { [ providerModelName( providerId ) ]: document.getElementById( "modelSelect" ).value } );
+    updateActiveConfig();
+} );
 initProviderUI();
 initQuickPrompts();
 
@@ -1111,46 +1123,59 @@ function onProviderChange() {
             if( cfg.needsKey && stored?.[ providerKeyName( providerId ) ] ) {
                 apiKeyInput.value = stored[ providerKeyName( providerId ) ];
             }
+            updateActiveConfig();
         } );
 }
 
 // saves the API key for the currently selected provider
 function setKey() {
-    const errorSpan = document.getElementById( "error" );
-    errorSpan.innerText = "";
-
+    const statusEl = document.getElementById( "setupStatus" );
     const providerId = document.getElementById( "providerSelect" ).value;
     const apiKeyInput = document.getElementById( "apiKeyInput" );
 
     chrome.storage.local.set( { [ providerKeyName( providerId ) ]: apiKeyInput.value } ).then( () => {
-        errorSpan.style.color = "#2e7d32";
-        errorSpan.innerText = `${ PROVIDERS[ providerId ].label } key saved.`;
+        statusEl.innerText = `${ PROVIDERS[ providerId ].label } key saved.`;
     } );
 }
 
-// builds the row of one-click prompt buttons; each sends its prompt to the
-// currently selected provider/model
+// builds the row of one-click prompt buttons; clicking one selects it as the
+// active prompt (the "Ask AI" button then sends it)
 function initQuickPrompts() {
     const container = document.getElementById( "quickPrompts" );
     if( ! container ) {
         return;
     }
+    selectedPrompt = QUICK_PROMPTS[ 0 ].prompt;
     QUICK_PROMPTS.forEach( ( quickPrompt, index ) => {
         const button = document.createElement( "button" );
         button.type = "button";
         button.textContent = quickPrompt.label;
         button.title = quickPrompt.prompt;
         if( index === 0 ) {
-            button.classList.add( "primary-prompt" );
-        } else {
-            button.classList.add( "secondary" );
+            button.classList.add( "active" );
         }
-        button.addEventListener( "click", function() { askAI( quickPrompt.prompt ); } );
+        button.addEventListener( "click", function() {
+            selectedPrompt = quickPrompt.prompt;
+            container.querySelectorAll( "button" ).forEach( b => b.classList.remove( "active" ) );
+            button.classList.add( "active" );
+        } );
         container.appendChild( button );
     } );
 }
 
-// reads the selected provider/model/key, then asks the model the given prompt
+// shows the current provider/model under the "Ask AI" heading
+function updateActiveConfig() {
+    const el = document.getElementById( "activeConfig" );
+    if( ! el ) {
+        return;
+    }
+    const providerId = document.getElementById( "providerSelect" ).value;
+    const model = document.getElementById( "modelSelect" ).value;
+    el.textContent = ( providerId && PROVIDERS[ providerId ] )
+        ? `${ PROVIDERS[ providerId ].label } · ${ model }` : "";
+}
+
+// reads the selected provider/model/key, then asks the model the active prompt
 function askAI( prompt ) {
     const errorSpan = document.getElementById( "error" );
     errorSpan.style.color = "#c62828";
@@ -1165,13 +1190,10 @@ function askAI( prompt ) {
     const model = document.getElementById( "modelSelect" ).value;
     const cfg = PROVIDERS[ providerId ];
 
-    // persist the model choice
-    chrome.storage.local.set( { [ providerModelName( providerId ) ]: model } );
-
     chrome.storage.local.get( providerKeyName( providerId ) ).then( stored => {
         const apiKey = stored?.[ providerKeyName( providerId ) ];
         if( cfg.needsKey && ! apiKey ) {
-            errorSpan.innerText = `Please set a ${ cfg.label } key.`;
+            errorSpan.innerText = `No ${ cfg.label } key set — open AI Setup.`;
             return;
         }
 
@@ -1180,7 +1202,7 @@ function askAI( prompt ) {
             model,
             apiKey,
             resultData: lastFlowTable,
-            prompt: prompt ?? QUICK_PROMPTS[ 0 ].prompt,
+            prompt: prompt ?? selectedPrompt ?? QUICK_PROMPTS[ 0 ].prompt,
         } );
     } );
 }

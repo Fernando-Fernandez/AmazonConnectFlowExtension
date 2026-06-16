@@ -37,10 +37,7 @@
         [ 'TransferParticipantToThirdParty', 'Transfer to phone number' ],
     ] );
 
-    // OpenAI request configuration. A single current model replaces the former
-    // gpt-3.5-turbo / gpt-3.5-turbo-16k pair: gpt-4o-mini has a 128k-token
-    // context window, so the byte-count model switch is no longer needed.
-    const GPT_MODEL = "gpt-4o-mini";
+    // shared AI request configuration
     const GPT_SYSTEM_PROMPT = "You are an expert at troubleshooting and explaining Amazon Connect flows.";
     // generous safety cap so a pathological flow cannot produce a runaway payload
     const MAX_DATA_CHARS = 100000;
@@ -239,8 +236,8 @@
             label: "OpenAI (GPT)",
             needsKey: true,
             keyLabel: "OpenAI API key",
-            defaultModel: "gpt-4.1-mini",
-            models: [ "gpt-4.1", "gpt-4.1-mini", "gpt-4.1-nano", "gpt-4o", "gpt-4o-mini" ],
+            defaultModel: "gpt-5.4-mini",
+            models: [ "gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano", "gpt-4.1", "gpt-4.1-mini" ],
         },
         anthropic: {
             label: "Anthropic (Claude)",
@@ -253,8 +250,8 @@
             label: "Google (Gemini)",
             needsKey: true,
             keyLabel: "Google AI API key",
-            defaultModel: "gemini-1.5-flash",
-            models: [ "gemini-1.5-flash", "gemini-1.5-pro", "gemini-2.0-flash" ],
+            defaultModel: "gemini-2.5-flash",
+            models: [ "gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash" ],
         },
         ollama: {
             label: "Ollama (local)",
@@ -275,6 +272,9 @@
 
         switch( provider ) {
             case "openai":
+                // GPT-5 models require max_completion_tokens (not max_tokens) and
+                // reject temperature/top_p; omitting them keeps the request valid
+                // across both the GPT-5 and GPT-4.1 families on chat completions.
                 return {
                     url: "https://api.openai.com/v1/chat/completions",
                     headers: {
@@ -287,9 +287,7 @@
                             { role: "system", content: systemPrompt },
                             { role: "user", content: userContent },
                         ],
-                        max_tokens: GPT_DEFAULTS.max_tokens,
-                        temperature: GPT_DEFAULTS.temperature,
-                        top_p: GPT_DEFAULTS.top_p,
+                        max_completion_tokens: GPT_DEFAULTS.max_tokens,
                     } ),
                 };
             case "anthropic":
@@ -396,31 +394,8 @@
         return { actionCount: list.length, transitionCount, typeCounts };
     }
 
-    // builds the OpenAI chat-completions request body. Using JSON.stringify (not
-    // string concatenation) means the flow text is escaped correctly and reaches
-    // the model verbatim.
-    function buildChatCompletionPayload( { resultData, prompt, model = GPT_MODEL,
-            systemPrompt = GPT_SYSTEM_PROMPT, options = {} } ) {
-        const data = prepareFlowData( resultData );
-
-        const params = { ...GPT_DEFAULTS, ...options };
-        return JSON.stringify( {
-            model,
-            messages: [
-                { role: "system", content: systemPrompt },
-                { role: "user", content: `${prompt} ${data}` }
-            ],
-            temperature: params.temperature,
-            max_tokens: params.max_tokens,
-            top_p: params.top_p,
-            frequency_penalty: params.frequency_penalty,
-            presence_penalty: params.presence_penalty
-        } );
-    }
-
     return {
         ACTION_TYPE_MAP,
-        GPT_MODEL,
         GPT_SYSTEM_PROMPT,
         MAX_DATA_CHARS,
         GPT_DEFAULTS,
@@ -430,7 +405,6 @@
         getDescriptionOfStructure,
         getFullDescription,
         wordWrapTextIntoRows,
-        buildChatCompletionPayload,
         buildProviderRequest,
         parseProviderResponse,
         summarizeActions,

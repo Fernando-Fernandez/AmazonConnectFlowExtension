@@ -5,7 +5,6 @@ const assert = require( "node:assert/strict" );
 
 const {
     ACTION_TYPE_MAP,
-    GPT_MODEL,
     MAX_DATA_CHARS,
     PROVIDERS,
     QUICK_PROMPTS,
@@ -13,7 +12,6 @@ const {
     getDescriptionOfStructure,
     getFullDescription,
     wordWrapTextIntoRows,
-    buildChatCompletionPayload,
     buildProviderRequest,
     parseProviderResponse,
     summarizeActions,
@@ -74,31 +72,22 @@ test( "getFullDescription includes the Text and other parameters", () => {
     assert.ok( result.includes( "LoopCount: 3" ) );
 } );
 
-test( "buildChatCompletionPayload produces valid JSON for the current model", () => {
-    const payload = buildChatCompletionPayload( { resultData: "some flow text", prompt: "Explain:" } );
-    const parsed = JSON.parse( payload );
-    assert.equal( parsed.model, GPT_MODEL );
-    assert.equal( parsed.messages[ 0 ].role, "system" );
-    assert.equal( parsed.messages[ 1 ].role, "user" );
-    assert.ok( parsed.messages[ 1 ].content.startsWith( "Explain:" ) );
-} );
-
-test( "buildChatCompletionPayload preserves quotes, apostrophes, newlines and backslashes verbatim", () => {
+test( "buildProviderRequest preserves quotes, apostrophes, newlines and backslashes verbatim", () => {
     // regression guard for the old hand-built-JSON curly-quote corruption
     const resultData = 'Flow: "Main"\nText: it\'s fine\nPath: C:\\temp';
-    const payload = buildChatCompletionPayload( { resultData, prompt: "Explain:" } );
-    const content = JSON.parse( payload ).messages[ 1 ].content;
+    const req = buildProviderRequest( { provider: "openai", model: "gpt-5.4-mini", apiKey: "k", resultData, prompt: "Explain:" } );
+    const content = JSON.parse( req.body ).messages[ 1 ].content;
     assert.ok( content.includes( '"Main"' ) );
     assert.ok( content.includes( "it's fine" ) );
     assert.ok( content.includes( "C:\\temp" ) );
-    // make sure no curly substitution leaked in
     assert.ok( ! content.includes( "“" ) && ! content.includes( "‘" ) );
 } );
 
-test( "buildChatCompletionPayload truncates oversized flow data", () => {
+test( "buildProviderRequest truncates oversized flow data", () => {
     const prompt = "Explain:";
     const resultData = "x".repeat( MAX_DATA_CHARS + 500 );
-    const content = JSON.parse( buildChatCompletionPayload( { resultData, prompt } ) ).messages[ 1 ].content;
+    const req = buildProviderRequest( { provider: "openai", model: "gpt-5.4-mini", apiKey: "k", resultData, prompt } );
+    const content = JSON.parse( req.body ).messages[ 1 ].content;
     assert.equal( content.length, prompt.length + 1 + MAX_DATA_CHARS );
 } );
 
@@ -106,16 +95,21 @@ test( "PROVIDERS lists the four supported providers with default models", () => 
     assert.deepEqual( Object.keys( PROVIDERS ).sort(), [ "anthropic", "gemini", "ollama", "openai" ] );
     assert.equal( PROVIDERS.anthropic.defaultModel, "claude-opus-4-8" );
     assert.equal( PROVIDERS.ollama.needsKey, false );
-    assert.ok( PROVIDERS.openai.models.includes( "gpt-4o-mini" ) );
+    assert.ok( PROVIDERS.openai.models.includes( "gpt-5.4-mini" ) );
 } );
 
-test( "buildProviderRequest builds a valid OpenAI request", () => {
-    const req = buildProviderRequest( { provider: "openai", model: "gpt-4o-mini", apiKey: "sk-x", resultData: "flow text", prompt: "Explain:" } );
+test( "buildProviderRequest builds a valid OpenAI request (GPT-5 compatible)", () => {
+    const req = buildProviderRequest( { provider: "openai", model: "gpt-5.4-mini", apiKey: "sk-x", resultData: "flow text", prompt: "Explain:" } );
     assert.equal( req.url, "https://api.openai.com/v1/chat/completions" );
     assert.equal( req.headers.Authorization, "Bearer sk-x" );
     const body = JSON.parse( req.body );
-    assert.equal( body.model, "gpt-4o-mini" );
+    assert.equal( body.model, "gpt-5.4-mini" );
     assert.equal( body.messages[ 1 ].content, "Explain: flow text" );
+    // GPT-5 rejects max_tokens/temperature; must use max_completion_tokens only
+    assert.ok( body.max_completion_tokens > 0 );
+    assert.ok( ! ( "max_tokens" in body ) );
+    assert.ok( ! ( "temperature" in body ) );
+    assert.ok( ! ( "top_p" in body ) );
 } );
 
 test( "buildProviderRequest builds a valid Anthropic request without sampling params", () => {
@@ -135,8 +129,8 @@ test( "buildProviderRequest builds a valid Anthropic request without sampling pa
 } );
 
 test( "buildProviderRequest builds Gemini and Ollama requests", () => {
-    const gem = buildProviderRequest( { provider: "gemini", model: "gemini-1.5-flash", apiKey: "g-key", resultData: "f", prompt: "P:" } );
-    assert.ok( gem.url.includes( "gemini-1.5-flash:generateContent" ) );
+    const gem = buildProviderRequest( { provider: "gemini", model: "gemini-2.5-flash", apiKey: "g-key", resultData: "f", prompt: "P:" } );
+    assert.ok( gem.url.includes( "gemini-2.5-flash:generateContent" ) );
     assert.equal( gem.headers[ "x-goog-api-key" ], "g-key" );
     assert.equal( JSON.parse( gem.body ).contents[ 0 ].parts[ 0 ].text, "P: f" );
 
@@ -185,9 +179,17 @@ test( "QUICK_PROMPTS exposes the primary one-click prompts", () => {
     }
 } );
 
-test( "OpenAI provider lists the latest gpt-4.1 models", () => {
-    assert.equal( PROVIDERS.openai.defaultModel, "gpt-4.1-mini" );
-    for ( const m of [ "gpt-4.1", "gpt-4.1-mini", "gpt-4.1-nano" ] ) {
-        assert.ok( PROVIDERS.openai.models.includes( m ), `missing model: ${ m }` );
+test( "providers list only current, non-retired models", () => {
+    // OpenAI: GPT-5 family (gpt-4o / gpt-4o-mini / gpt-4.1-nano are deprecated)
+    assert.equal( PROVIDERS.openai.defaultModel, "gpt-5.4-mini" );
+    assert.ok( PROVIDERS.openai.models.includes( "gpt-5.5" ) );
+    for ( const dead of [ "gpt-4o", "gpt-4o-mini", "gpt-4.1-nano" ] ) {
+        assert.ok( ! PROVIDERS.openai.models.includes( dead ), `deprecated model present: ${ dead }` );
+    }
+
+    // Gemini: 1.5-flash/-pro and 2.0-flash have been shut down
+    assert.equal( PROVIDERS.gemini.defaultModel, "gemini-2.5-flash" );
+    for ( const dead of [ "gemini-1.5-flash", "gemini-1.5-pro", "gemini-2.0-flash" ] ) {
+        assert.ok( ! PROVIDERS.gemini.models.includes( dead ), `shut-down model present: ${ dead }` );
     }
 } );

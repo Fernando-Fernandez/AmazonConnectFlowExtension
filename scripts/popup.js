@@ -23,6 +23,11 @@ const OFFSET_TEXT_TO_LINE_Y = -5;
 const OFFSET_FACTOR_PER_REPEATED_LINE = 12;
 const MIN_DISTANCE_BETWEEN_RECTS = MAX_RECT_WIDTH + 10;
 const TOP = "top", BOTTOM = "bottom", LEFT = "left", RIGHT = "right";
+// deterministic spread for lines routing around the same rectangle; reset per
+// render in setFlow. Replaces a former Math.random() jitter so diagrams are
+// stable across re-renders while still keeping overlapping lines apart.
+const ROUTING_OFFSET_STEP = 2, ROUTING_OFFSET_BUCKETS = 8;
+let lineRoutingOffset = 0;
 // ACTION_TYPE_MAP and the pure description/word-wrap/payload helpers are
 // provided by scripts/flowUtils.js, loaded before this script in popup.html.
 const KEY = 'openAIKey';
@@ -417,6 +422,8 @@ function setFlow( flowDefinition, displayType ) {
     }
 
     // draw transitions/links between elements
+    // reset the routing offset so the same flow renders identically each time
+    lineRoutingOffset = 0;
     for( const [ key, action ] of actionMap ) {
         // let id = action.Identifier;
         let nextId = action.Transitions?.NextAction;
@@ -852,7 +859,7 @@ function moveLinesAroundRects( pathArray, coords, actionMap ) {
                     && ( ( segment1.y1 < rect.y && segment1.y2 > rect.y2 )
                         || ( segment1.y1 > rect.y && segment1.y2 < rect.y2 ) ) ) {
                 // console.log( "segment1 vertically crosses a rect" );
-                const randomAdjustment = Math.trunc( Math.random() * 15 );
+                const randomAdjustment = ( lineRoutingOffset++ % ROUTING_OFFSET_BUCKETS ) * ROUTING_OFFSET_STEP;
                 const adjustedX = randomAdjustment + segment1.x2;
                 // stop line right before the rect, bend it again near the right rect corner
                 let newY = ( verticalDirection1 > 0 ? rect.y - distanceFromRect - randomAdjustment
@@ -885,7 +892,7 @@ function moveLinesAroundRects( pathArray, coords, actionMap ) {
                     && ( ( segment1.x1 < rect.x && segment1.x2 > rect.x2 )
                         || ( segment1.x1 > rect.x && segment1.x2 < rect.x2 ) ) ) {
                 // console.log( "segment1 horizontally crosses a rect" );
-                const randomAdjustment = Math.trunc( Math.random() * 15 );
+                const randomAdjustment = ( lineRoutingOffset++ % ROUTING_OFFSET_BUCKETS ) * ROUTING_OFFSET_STEP;
                 const adjustedY = randomAdjustment + segment1.y2;
                 // stop line right before the rect, bend it again near the top rect corner
                 let newX = ( horizontalDirection1 > 0 ? rect.x - distanceFromRect - randomAdjustment

@@ -158,8 +158,9 @@ function setFlow( flowDefinition, displayType ) {
             defTop.style.display = "grid";
         }
 
-        // populate the left-hand summary card
+        // populate the left-hand summary card and validation findings
         renderFlowSummary( flowName, flowDescription, contactFlowContent.Actions );
+        renderFlowLint( contactFlowContent );
 
     } else {
         flowButtonBar.style.display = "flex";
@@ -1064,6 +1065,37 @@ function renderFlowSummary( flowName, flowDescription, actions ) {
         + `<div class="stat"><div class="num">${ Object.keys( summary.typeCounts ).length }</div><div class="lbl">Types</div></div>`
         + `</div>`
         + `<div class="type-list">${ typeRows }</div>`;
+}
+
+// runs the static linter and renders its findings under the summary
+function renderFlowLint( contactFlowContent ) {
+    const el = document.getElementById( "flowLint" );
+    if( ! el ) {
+        return;
+    }
+    const findings = lintFlow( contactFlowContent );
+    if( ! findings.length ) {
+        el.innerHTML = `<div class="lint-clean">&#10003; No validation issues found.</div>`;
+        return;
+    }
+
+    const rank = { error: 0, warning: 1, info: 2 };
+    findings.sort( ( a, b ) => rank[ a.severity ] - rank[ b.severity ] );
+
+    const counts = findings.reduce( ( map, f ) => {
+        map[ f.severity ] = ( map[ f.severity ] || 0 ) + 1;
+        return map;
+    }, {} );
+    const summary = [ "error", "warning", "info" ]
+        .filter( s => counts[ s ] )
+        .map( s => `${ counts[ s ] } ${ s }${ counts[ s ] > 1 ? "s" : "" }` )
+        .join( ", " );
+
+    const rows = findings.map( f =>
+        `<div class="lint-row lint-${ f.severity }"><span class="lint-dot"></span><span>${ escapeHtml( f.message ) }</span></div>` )
+        .join( "" );
+
+    el.innerHTML = `<h3 class="lint-h">Validation — ${ summary }</h3>${ rows }`;
 }
 
 // ---- AI provider UI + dispatch -------------------------------------------

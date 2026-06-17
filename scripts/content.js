@@ -13,7 +13,28 @@ const BUTTON_BAR_FIXED_STYLE = "display: flex; flex-direction: row; flex-wrap: n
 const BUTTON_BAR_TITLE_GAP = 60;
 const BUTTON_STYLE = "background-color: blueviolet!important; color: white!important; ";
 
-let sessionId;
+let sessionId;             // host session cookies; reused across flows on the host
+let instantiationTimer;    // shared by injection retry and the iframe-message delay
+let injectedFlowId;        // the ?id= the visible button bar belongs to
+let currentFlowDefinition; // parsed definition for the flow currently handled
+let currentFlowId;         // the ?id= currentFlowDefinition belongs to
+let fetchInFlightId;       // the ?id= a flow-definition fetch is running for
+
+function currentUrlFlowId() {
+    return new URLSearchParams( location.search ).get( "id" );
+}
+
+// remove the injected bar/iframe and clear flow-specific state, so leaving the
+// designer or switching flows starts clean instead of leaving stale UI behind
+function teardownInjection() {
+    document.getElementById( "flowExtButtonBar" )?.remove();
+    document.getElementById( "flowIframe" )?.remove();
+    clearTimeout( instantiationTimer );
+    injectedFlowId = undefined;
+    currentFlowDefinition = undefined;
+    currentFlowId = undefined;
+    fetchInFlightId = undefined;
+}
 
 // Selectors for the Amazon Connect flow designer. Connect is a single-page app
 // whose internal markup changes between releases, so every DOM hook lives here
@@ -32,18 +53,37 @@ const SELECTORS = {
     flowTitle: '[data-testid="headline-text"]',
 };
 
+// single entry point, driven by the MutationObserver: keeps the extension UI in
+// sync with whatever flow is open, across SPA navigation (no full page reload)
 let handleChanges = function() {
-    // wait until the flow designer canvas has rendered
-    if( ! document.querySelector( SELECTORS.graphContainer ) ) {
-        return;
+    const designerPresent = !! document.querySelector( SELECTORS.graphContainer );
+    const currentId = currentUrlFlowId();
+
+    // tear down stale UI when we leave the designer or move to a different flow
+    if( document.getElementById( "flowExtButtonBar" )
+            && ( ! designerPresent || currentId !== injectedFlowId ) ) {
+        teardownInjection();
     }
 
-    // skip if our button is already present, or the session was already fetched
-    if( document.getElementById( "toggleFlowButton" ) || sessionId ) {
+    if( ! designerPresent || ! currentId ) {
         return;
     }
-
-    getSessionId();
+    // already injected for this flow
+    if( document.getElementById( "flowExtButtonBar" ) ) {
+        return;
+    }
+    // definition already fetched for this flow: (re)attempt injection now — the
+    // observer just fired, so a header/toolbar anchor that was missing earlier
+    // (slow load / large flow) may finally be present
+    if( currentFlowDefinition && currentFlowId === currentId ) {
+        prepareForDiagram( currentFlowDefinition );
+        return;
+    }
+    // otherwise fetch this flow's definition once
+    if( fetchInFlightId === currentId ) {
+        return;
+    }
+    getSessionId( currentId );
 };
 
 // debounce the observer so a burst of SPA mutations triggers a single check
@@ -57,35 +97,36 @@ if( elementToTrack ) {
     observer.observe( elementToTrack, { childList: true, subtree: true } );
 }
 
-// only execute event setup if within the right page
-let url = location.href;
-if( url.includes( '/contact-flows/' ) ) {
-    getSessionId();
-}
+// back/forward navigation may not mutate the DOM immediately
+window.addEventListener( "popstate", () => setTimeout( handleChanges, 200 ) );
 
-function getSessionId() {
+// run once in case the designer is already mounted at injection time
+handleChanges();
+
+function getSessionId( flowId ) {
+    fetchInFlightId = flowId;
     // get session from background script
     let getHostMessage = { message: GETSESSION
-        , url: location.protocol + '//' + location.host 
+        , url: location.protocol + '//' + location.host
     };
     try {
         chrome.runtime.sendMessage( getHostMessage, resultData => {
-            // console.log( resultData );
             sessionId = resultData;
 
             // now that session is available, get flow definition
-            getFlowDefinition( sessionId );
+            getFlowDefinition( sessionId, flowId );
         } );
     } catch( e ) {
+        fetchInFlightId = undefined;
         console.error( e.message );
     }
 }
 
-function getFlowDefinition( sessionId ) {
+function getFlowDefinition( sessionId, flowId ) {
     // get flow definition
-    let params = new URLSearchParams( location.search );
-    let id = params.get( "id" );
+    let id = flowId ?? currentUrlFlowId();
     if( ! id ) {
+        fetchInFlightId = undefined;
         console.error( "Amazon Connect Flow Extension: no flow id found in the page URL." );
         return;
     }
@@ -111,6 +152,14 @@ function getFlowDefinition( sessionId ) {
             return response.json();
         } )
         .then( ( data ) => {
+            fetchInFlightId = undefined;
+
+            // the user may have navigated to a different flow while we fetched;
+            // discard this result so we don't show stale data
+            if( id !== currentUrlFlowId() ) {
+                return;
+            }
+
             let flowDefinition = data;
 
             if( flowDefinition.contactFlowContent ) {
@@ -119,16 +168,18 @@ function getFlowDefinition( sessionId ) {
                 flowDefinition.contactFlowContent = JSON.parse( flowDefinition.ContactFlowModuleContent );
             }
 
+            // cache the definition for this flow; the observer will (re)attempt
+            // injection until the header/toolbar anchor is available
+            currentFlowDefinition = flowDefinition;
+            currentFlowId = id;
             prepareForDiagram( flowDefinition );
         } )
         .catch( ( error ) => {
+            fetchInFlightId = undefined;
             console.error( "Amazon Connect Flow Extension: could not load the flow definition.", error );
         } );
 }
 
-let instantiationTimer;
-let prepareAttempts = 0;
-const MAX_PREPARE_ATTEMPTS = 15;
 function prepareForDiagram( flowDefinitionParam ) {
     // prefer anchoring the buttons to the flow title (top of the page); fall back
     // to the toolbar / designer container if the title is not present
@@ -136,21 +187,14 @@ function prepareForDiagram( flowDefinitionParam ) {
     let fallbackContainer = document.querySelector( SELECTORS.flowActionButtons )
                             ?? document.querySelector( SELECTORS.designerContainer );
     if( ! flowTitle && ! fallbackContainer ) {
-        // anchor not rendered yet; retry a bounded number of times so a markup
-        // change can't spin this timer forever
-        if( prepareAttempts++ >= MAX_PREPARE_ATTEMPTS ) {
-            console.error( "Amazon Connect Flow Extension: flow designer header not found; giving up." );
-            return;
-        }
-        instantiationTimer = setTimeout( () => {
-            prepareForDiagram( flowDefinitionParam );
-        }, 2000 );
+        // anchors not rendered yet (slow load / large flow). Don't retry on a
+        // timer that can give up forever — the MutationObserver calls us again
+        // when the header/toolbar finally appears.
         return;
     }
-    clearTimeout( instantiationTimer );
-    prepareAttempts = 0;
 
     let buttonContainer = document.createElement( "div" );
+    buttonContainer.setAttribute( "id", "flowExtButtonBar" );
 
     let viewFlowInnerButton = document.createElement( "button" );
     viewFlowInnerButton.setAttribute( "type", "button" );
@@ -178,12 +222,15 @@ function prepareForDiagram( flowDefinitionParam ) {
         fallbackContainer.insertBefore( buttonContainer, fallbackContainer.firstChild );
     }
 
-    viewFlowInnerButton.addEventListener( "click", function() { 
-        showDiagram( flowDefinitionParam, viewFlowInnerButton ); 
+    viewFlowInnerButton.addEventListener( "click", function() {
+        showDiagram( flowDefinitionParam, viewFlowInnerButton );
     } );
-    viewDefinitionInnerButton.addEventListener( "click", function() { 
-        showDiagram( flowDefinitionParam, viewDefinitionInnerButton ); 
+    viewDefinitionInnerButton.addEventListener( "click", function() {
+        showDiagram( flowDefinitionParam, viewDefinitionInnerButton );
     } );
+
+    // remember which flow this bar belongs to so navigation can tear it down
+    injectedFlowId = currentFlowId ?? currentUrlFlowId();
 }
 
 function showDiagram( flowDefinitionParam, sourceButton ) {

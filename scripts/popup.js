@@ -34,8 +34,26 @@ let lineRoutingOffset = 0;
 const PROVIDER_PREF_KEY = 'aiProvider';
 const providerKeyName = ( id ) => `key_${ id }`;
 const providerModelName = ( id ) => `model_${ id }`;
+// key used by versions before multi-provider support; the OpenAI key migrates from it
+const LEGACY_OPENAI_KEY = 'openAIKey';
 // the most recent flow definition table, reused when a prompt is submitted
 let lastFlowTable = '';
+
+// resolves a provider's stored API key. For openai, falls back to the legacy
+// 'openAIKey' entry saved by older versions and migrates it forward so later
+// lookups use the per-provider key.
+function getProviderKey( providerId ) {
+    const name = providerKeyName( providerId );
+    return chrome.storage.local.get( [ name, LEGACY_OPENAI_KEY ] ).then( stored => {
+        let key = stored?.[ name ];
+        if( ! key && providerId === "openai" && stored?.[ LEGACY_OPENAI_KEY ] ) {
+            key = stored[ LEGACY_OPENAI_KEY ];
+            chrome.storage.local.set( { [ name ]: key } );
+            chrome.storage.local.remove( LEGACY_OPENAI_KEY );
+        }
+        return key;
+    } );
+}
 
 // wire button events
 document.getElementById( "zoomIn" ).addEventListener( 'click', function() { zoomIn(); } );
@@ -1145,16 +1163,21 @@ function onProviderChange() {
     keyLabel.textContent = cfg.keyLabel;
     apiKeyInput.value = "";
 
-    chrome.storage.local.get( [ providerModelName( providerId ), providerKeyName( providerId ) ] )
-        .then( stored => {
-            const savedModel = stored?.[ providerModelName( providerId ) ];
-            modelSelect.value = ( savedModel && cfg.models.includes( savedModel ) )
-                ? savedModel : cfg.defaultModel;
-            if( cfg.needsKey && stored?.[ providerKeyName( providerId ) ] ) {
-                apiKeyInput.value = stored[ providerKeyName( providerId ) ];
+    chrome.storage.local.get( providerModelName( providerId ) ).then( stored => {
+        const savedModel = stored?.[ providerModelName( providerId ) ];
+        modelSelect.value = ( savedModel && cfg.models.includes( savedModel ) )
+            ? savedModel : cfg.defaultModel;
+        updateActiveConfig();
+    } );
+
+    // surface the stored key (migrating the legacy openAIKey for openai)
+    if( cfg.needsKey ) {
+        getProviderKey( providerId ).then( key => {
+            if( key ) {
+                apiKeyInput.value = key;
             }
-            updateActiveConfig();
         } );
+    }
 }
 
 // saves the API key for the currently selected provider
@@ -1231,8 +1254,7 @@ function askAI( prompt ) {
     const model = document.getElementById( "modelSelect" ).value;
     const cfg = PROVIDERS[ providerId ];
 
-    chrome.storage.local.get( providerKeyName( providerId ) ).then( stored => {
-        const apiKey = stored?.[ providerKeyName( providerId ) ];
+    getProviderKey( providerId ).then( apiKey => {
         if( cfg.needsKey && ! apiKey ) {
             errorSpan.innerText = `No ${ cfg.label } key set — open AI Setup.`;
             return;

@@ -43,6 +43,7 @@ let lastFlowName = '';
 let lastFlowDescription = '';
 let lastSvgMarkup = '';        // serialized diagram, set once the SVG view renders
 let lastAiResponse = '';       // last successful AI answer, if any
+let lastFlowKey = '';          // identity of the captured flow, to drop stale caches
 
 // resolves a provider's stored API key. For openai, falls back to the legacy
 // 'openAIKey' entry saved by older versions and migrates it forward so later
@@ -292,6 +293,17 @@ function setFlow( flowDefinition, displayType ) {
     lastFlowName = flowName;
     lastFlowDescription = flowDescription;
     lastFlowTable = stepByStepMDTable;
+
+    // when a different flow is loaded, drop the export-only caches that belong to
+    // the previous flow (StartAction is a per-flow GUID). They are repopulated
+    // only if regenerated for this flow: the SVG when its diagram renders, the AI
+    // summary on the next answer. The same flow (e.g. toggling views) keeps them.
+    const flowKey = `${ contactFlowContent?.StartAction ?? '' }|${ flowName ?? '' }`;
+    if( flowKey !== lastFlowKey ) {
+        lastSvgMarkup = '';
+        lastAiResponse = '';
+        lastFlowKey = flowKey;
+    }
 
     if( displayType === "Flow Definition" ) {
         if( flowTableContainer ) {

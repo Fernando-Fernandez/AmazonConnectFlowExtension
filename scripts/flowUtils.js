@@ -102,7 +102,54 @@
         return String( value ).replaceAll( /\$\.(Attributes|External|Lex)?\.?/g, ' ' );
     }
 
-    function getDescriptionOfStructure( attribute, value ) {
+    // builds an { arn: friendlyName } map from an action's metadata. Connect
+    // stores the name the designer displays (Lambda / module / prompt / queue /
+    // etc.) in ActionMetadata, so names resolve offline with no API call.
+    // The popup passes the merged action; the linter passes the metadata entry.
+    function arnNameMap( action, meta ) {
+        meta = meta || action;
+        const map = {};
+        const metaParams = meta?.parameters;
+        if( metaParams && typeof metaParams === 'object' ) {
+            for( const key in metaParams ) {
+                const displayName = metaParams[ key ]?.displayName;
+                const arnValue = action.Parameters?.[ key ];
+                if( displayName && typeof arnValue === 'string' ) {
+                    map[ arnValue ] = displayName;
+                }
+            }
+        }
+        // prompts: each audio clip pairs an ARN id with readable text
+        if( Array.isArray( meta?.audio ) ) {
+            for( const clip of meta.audio ) {
+                if( clip?.id && clip?.text ) {
+                    map[ clip.id ] = clip.text;
+                }
+            }
+        }
+        // module invocation stores the invoked module's name
+        if( meta?.contactFlowModuleName && action.Parameters?.FlowModuleId ) {
+            map[ action.Parameters.FlowModuleId ] = meta.contactFlowModuleName;
+        }
+        return map;
+    }
+
+    // prefers a metadata display name for an ARN, then a name derived from the
+    // ARN string itself, then the raw value
+    function friendlyArn( value, arnMap ) {
+        if( typeof value !== 'string' ) {
+            return value;
+        }
+        if( arnMap && arnMap[ value ] ) {
+            return arnMap[ value ];
+        }
+        if( value.startsWith( 'arn:aws' ) ) {
+            return humanizeArn( value );
+        }
+        return value;
+    }
+
+    function getDescriptionOfStructure( attribute, value, arnMap ) {
         // expose the values in data structure as plainly as possible
         let description = '';
         for( let innerAttribute in value ) {
@@ -110,13 +157,14 @@
             if( typeof innerValue === 'object' ) {
                 innerValue = JSON.stringify( innerValue );
             }
-            innerValue = removePrefixes( innerValue );
+            innerValue = removePrefixes( friendlyArn( innerValue, arnMap ) );
             description = description + ` | ${attribute}: ${innerAttribute}: ${innerValue}`;
         }
         return description;
     }
 
     function getFullDescription( action ) {
+        const arnMap = arnNameMap( action );
         let description = '';
 
         description += action.Parameters?.Text ?? "";
@@ -125,7 +173,7 @@
             // add each attribute and value
             if( action.Parameters[ attribute ] == action.Parameters?.Text ) {
                 let value = action.Parameters[ attribute ];
-                value = removePrefixes( value );
+                value = removePrefixes( friendlyArn( value, arnMap ) );
                 description += `${attribute}: ${value}`;
             } else {
                 // check if value is another object
@@ -133,13 +181,13 @@
                 if( typeof value === 'object' ) {
                     if( Array.isArray( value ) ) {
                         value.forEach( innerValue => {
-                            description += getDescriptionOfStructure( attribute, innerValue );
+                            description += getDescriptionOfStructure( attribute, innerValue, arnMap );
                         } );
                     } else {
-                        description += getDescriptionOfStructure( attribute, value );
+                        description += getDescriptionOfStructure( attribute, value, arnMap );
                     }
                 } else {
-                    value = removePrefixes( value );
+                    value = removePrefixes( friendlyArn( value, arnMap ) );
                     description += ` | ${attribute}: ${value}`;
                 }
             }
@@ -397,7 +445,11 @@
     // ---- Flow linter ---------------------------------------------------------
 
     // action types that legitimately end a flow (no outgoing path expected)
-    const TERMINAL_TYPES = new Set( [ "DisconnectParticipant", "EndFlowExecution" ] );
+    // contact-flow terminals plus the module terminal (EndFlowModuleExecution),
+    // so a valid module ending isn't flagged as a dead-end / missing terminal
+    const TERMINAL_TYPES = new Set( [
+        "DisconnectParticipant", "EndFlowExecution", "EndFlowModuleExecution",
+    ] );
     // types that hand control elsewhere, so "no outgoing path" is acceptable
     const TRANSFER_TYPES = new Set( [
         "TransferToFlow", "TransferContactToQueue", "TransferParticipantToThirdParty",
@@ -563,8 +615,10 @@
 
             const arns = findArns( action.Parameters );
             if( arns.length ) {
+                const meta = contactFlowContent?.Metadata?.ActionMetadata?.[ action.Identifier ];
+                const arnMap = arnNameMap( action, meta );
                 findings.push( { id: action.Identifier, type: label, severity: "info", code: "hardcoded-arn",
-                    message: `${ label } references a hardcoded ARN (${ humanizeArn( arns[ 0 ] ) }${ arns.length > 1 ? `, +${ arns.length - 1 } more` : "" }) — ties the flow to one account/region.` } );
+                    message: `${ label } references ${ friendlyArn( arns[ 0 ], arnMap ) }${ arns.length > 1 ? `, +${ arns.length - 1 } more` : "" } (hardcoded ARN) — ties the flow to one account/region.` } );
             }
         }
 
@@ -598,5 +652,6 @@
         summarizeActions,
         lintFlow,
         humanizeArn,
+        arnNameMap,
     };
 } ) );

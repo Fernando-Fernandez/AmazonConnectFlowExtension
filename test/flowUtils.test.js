@@ -17,6 +17,7 @@ const {
     summarizeActions,
     lintFlow,
     humanizeArn,
+    arnNameMap,
 } = require( "../scripts/flowUtils.js" );
 
 test( "ACTION_TYPE_MAP maps known Connect action types to friendly labels", () => {
@@ -232,4 +233,60 @@ test( "lintFlow is clean for a well-formed flow", () => {
         ],
     };
     assert.equal( lintFlow( content ).length, 0 );
+} );
+
+test( "lintFlow treats EndFlowModuleExecution as a valid terminal (modules not noisy)", () => {
+    const moduleContent = {
+        StartAction: "m1",
+        Actions: [
+            { Identifier: "m1", Type: "UpdateContactAttributes", Transitions: { NextAction: "m2" } },
+            { Identifier: "m2", Type: "EndFlowModuleExecution", Transitions: {} },
+        ],
+    };
+    const codes = lintFlow( moduleContent ).map( f => f.code );
+    assert.ok( ! codes.includes( "no-terminal" ), "module end wrongly flagged as no-terminal" );
+    assert.ok( ! codes.includes( "dead-end" ), "EndFlowModuleExecution wrongly flagged as dead-end" );
+    assert.equal( codes.length, 0 );
+} );
+
+test( "arnNameMap resolves names from ActionMetadata (Lambda / module / prompt)", () => {
+    const action = {
+        Parameters: {
+            LambdaFunctionARN: "arn:aws:lambda:us-west-2:1:function:fn",
+            FlowModuleId: "arn:aws:connect:us-west-2:1:instance/i/flow-module/abc",
+        },
+        // metadata fields (lowercase), as merged by the popup
+        parameters: { LambdaFunctionARN: { displayName: "My Lambda" } },
+        audio: [ { id: "arn:aws:connect:us-west-2:1:instance/i/prompt/p1", text: "greeting.wav", type: "Prompt" } ],
+        contactFlowModuleName: "My Module",
+    };
+    const map = arnNameMap( action );
+    assert.equal( map[ "arn:aws:lambda:us-west-2:1:function:fn" ], "My Lambda" );
+    assert.equal( map[ "arn:aws:connect:us-west-2:1:instance/i/prompt/p1" ], "greeting.wav" );
+    assert.equal( map[ "arn:aws:connect:us-west-2:1:instance/i/flow-module/abc" ], "My Module" );
+} );
+
+test( "getFullDescription shows the metadata display name instead of the raw ARN", () => {
+    const action = {
+        Parameters: { LambdaFunctionARN: "arn:aws:lambda:us-west-2:1:function:fn" },
+        parameters: { LambdaFunctionARN: { displayName: "My Lambda" } },
+    };
+    const desc = getFullDescription( action );
+    assert.ok( desc.includes( "My Lambda" ) );
+    assert.ok( ! desc.includes( "arn:aws:lambda" ) );
+} );
+
+test( "lintFlow hardcoded-arn finding uses the friendly name when metadata has one", () => {
+    const content = {
+        StartAction: "x1",
+        Actions: [
+            { Identifier: "x1", Type: "InvokeLambdaFunction",
+              Parameters: { LambdaFunctionARN: "arn:aws:lambda:us-west-2:1:function:fn" },
+              Transitions: { NextAction: "x2", Errors: [ { NextAction: "x2", ErrorType: "NoMatchingError" } ] } },
+            { Identifier: "x2", Type: "DisconnectParticipant", Transitions: {} },
+        ],
+        Metadata: { ActionMetadata: { x1: { parameters: { LambdaFunctionARN: { displayName: "Config Retrieval" } } } } },
+    };
+    const finding = lintFlow( content ).find( f => f.code === "hardcoded-arn" );
+    assert.ok( finding && finding.message.includes( "Config Retrieval" ) );
 } );

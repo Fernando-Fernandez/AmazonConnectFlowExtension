@@ -18,6 +18,7 @@ const {
     lintFlow,
     humanizeArn,
     arnNameMap,
+    buildMarkdownDoc,
 } = require( "../scripts/flowUtils.js" );
 
 test( "ACTION_TYPE_MAP maps known Connect action types to friendly labels", () => {
@@ -289,4 +290,41 @@ test( "lintFlow hardcoded-arn finding uses the friendly name when metadata has o
     };
     const finding = lintFlow( content ).find( f => f.code === "hardcoded-arn" );
     assert.ok( finding && finding.message.includes( "Config Retrieval" ) );
+} );
+
+test( "buildMarkdownDoc assembles title, summary, validation, AI, table, diagram", () => {
+    const content = {
+        StartAction: "a1",
+        Actions: [
+            { Identifier: "a1", Type: "MessageParticipant", Transitions: { NextAction: "a2" } },
+            { Identifier: "a2", Type: "DisconnectParticipant", Transitions: {} },
+        ],
+    };
+    const md = buildMarkdownDoc( {
+        flowName: "Contact flow:  My Flow",
+        flowDescription: "Handles inbound",
+        contactFlowContent: content,
+        mdTable: "My Flow\nDescription: x\n\n|Element id|Type|\n|-|-|\n|1|Play|",
+        aiSummary: "This flow greets and disconnects.",
+        svgMarkup: "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
+    } );
+    assert.ok( md.startsWith( "# Contact flow:  My Flow" ) );
+    assert.ok( md.includes( "> Handles inbound" ) );
+    assert.ok( md.includes( "## Summary" ) && md.includes( "**Blocks:** 2" ) );
+    assert.ok( md.includes( "## Validation" ) && md.includes( "No validation issues found." ) );
+    assert.ok( md.includes( "## AI summary" ) && md.includes( "greets and disconnects" ) );
+    // table preamble (the "My Flow / Description" lines) is stripped; only the table remains
+    assert.ok( md.includes( "## Elements" ) && md.includes( "|Element id|Type|" ) );
+    assert.ok( ! md.includes( "Description: x" ) );
+    assert.ok( md.includes( "## Diagram" ) && md.includes( "<svg" ) );
+} );
+
+test( "buildMarkdownDoc omits optional sections when data is absent", () => {
+    const content = { StartAction: "a1", Actions: [ { Identifier: "a1", Type: "MessageParticipant", Transitions: {} } ] };
+    const md = buildMarkdownDoc( { flowName: "F", contactFlowContent: content } );
+    assert.ok( ! md.includes( "## AI summary" ) );
+    assert.ok( ! md.includes( "## Diagram" ) );
+    assert.ok( ! md.includes( "## Elements" ) );
+    // dead-end + no-terminal should surface in validation
+    assert.ok( md.includes( "## Validation" ) && /\*\*warning:\*\*/.test( md ) );
 } );

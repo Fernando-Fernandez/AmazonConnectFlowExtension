@@ -36,8 +36,13 @@ const providerKeyName = ( id ) => `key_${ id }`;
 const providerModelName = ( id ) => `model_${ id }`;
 // key used by versions before multi-provider support; the OpenAI key migrates from it
 const LEGACY_OPENAI_KEY = 'openAIKey';
-// the most recent flow definition table, reused when a prompt is submitted
-let lastFlowTable = '';
+// latest flow data, captured per render for the Markdown export
+let lastFlowTable = '';        // the Markdown element table (also fed to the AI)
+let lastContactFlowContent;    // parsed content, for summary + linter in the doc
+let lastFlowName = '';
+let lastFlowDescription = '';
+let lastSvgMarkup = '';        // serialized diagram, set once the SVG view renders
+let lastAiResponse = '';       // last successful AI answer, if any
 
 // resolves a provider's stored API key. For openai, falls back to the legacy
 // 'openAIKey' entry saved by older versions and migrates it forward so later
@@ -60,6 +65,8 @@ document.getElementById( "zoomIn" ).addEventListener( 'click', function() { zoom
 document.getElementById( "zoomOut" ).addEventListener( 'click', function() { zoomOut(); } );
 document.getElementById( "printSvg" ).addEventListener( 'click', function() { printSvg(); } );
 document.getElementById( "save" ).addEventListener( 'click', function() { save(); } );
+document.getElementById( "exportMd" ).addEventListener( 'click', function() { exportMarkdown(); } );
+document.getElementById( "exportMdSvg" ).addEventListener( 'click', function() { exportMarkdown(); } );
 
 document.getElementById( "flow" ).addEventListener( 'dblclick', function() {
     zoomIn();
@@ -279,7 +286,12 @@ function setFlow( flowDefinition, displayType ) {
         stepByStepMDTable = stepByStepMDTable.replaceAll( identifier, action.idCounter );
     }
 
-    // console.log( stepByStepMDTable );
+    // capture the latest flow data for Markdown export, on every render, so
+    // export works from either the diagram or the definition view
+    lastContactFlowContent = contactFlowContent;
+    lastFlowName = flowName;
+    lastFlowDescription = flowDescription;
+    lastFlowTable = stepByStepMDTable;
 
     if( displayType === "Flow Definition" ) {
         if( flowTableContainer ) {
@@ -328,8 +340,7 @@ function setFlow( flowDefinition, displayType ) {
         // add the table to the document
         flowDivElement.appendChild( flowTableContainer );
 
-        // keep the table so "Explain this flow" can send it to the chosen provider
-        lastFlowTable = stepByStepMDTable;
+        // clear any previous AI output when (re)opening the definition view
         document.getElementById( "response" ).innerText = '';
         document.getElementById( "error" ).innerText = '';
 
@@ -542,6 +553,12 @@ function setFlow( flowDefinition, displayType ) {
         g.appendChild( line );
         g.setAttribute( "class", "polyline" );
         flowSvg.appendChild( g );
+    }
+
+    // capture the rendered diagram so Markdown export can embed it
+    if( flowSvg ) {
+        flowSvg.setAttribute( "xmlns", SVG_NAMESPACE_URI );
+        lastSvgMarkup = flowSvg.outerHTML;
     }
 }
 
@@ -1052,6 +1069,45 @@ function save() {
     document.body.removeChild( downloadLink );
 }
 
+// triggers a browser download of text content
+function downloadFile( filename, content, mimeType ) {
+    const blob = new Blob( [ content ], { type: mimeType } );
+    const url = URL.createObjectURL( blob );
+    const link = document.createElement( "a" );
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild( link );
+    link.click();
+    document.body.removeChild( link );
+    URL.revokeObjectURL( url );
+}
+
+// exports the flow documentation (summary + validation + AI summary + element
+// table + diagram, whichever are available) as a Markdown file
+function exportMarkdown() {
+    const errorSpan = document.getElementById( "error" );
+    if( ! lastContactFlowContent ) {
+        if( errorSpan ) {
+            errorSpan.style.color = "#c62828";
+            errorSpan.innerText = "Open a flow first.";
+        }
+        return;
+    }
+
+    const markdown = buildMarkdownDoc( {
+        flowName: lastFlowName,
+        flowDescription: lastFlowDescription,
+        contactFlowContent: lastContactFlowContent,
+        mdTable: lastFlowTable,
+        aiSummary: lastAiResponse,
+        svgMarkup: lastSvgMarkup,
+    } );
+
+    const safeName = ( lastFlowName || "flow" ).replace( /^(Contact flow|Module):\s*/i, "" ).trim()
+        .replace( /[^a-z0-9._-]+/gi, "_" ) || "flow";
+    downloadFile( `${ safeName }.md`, markdown, "text/markdown;charset=utf-8" );
+}
+
 function escapeHtml( value ) {
     return String( value ?? "" )
         .replaceAll( "&", "&amp;" )
@@ -1283,6 +1339,7 @@ async function sendToProvider( { provider, model, apiKey, resultData, prompt } )
         const parsed = JSON.parse( cached );
         if( Math.abs( Date.now() - parsed.cachedDate ) < 300000 ) {
             responseSpan.innerText = `${ label } (cached): ${ parsed.text }`;
+            lastAiResponse = parsed.text;
             return;
         }
     }
@@ -1315,6 +1372,7 @@ async function sendToProvider( { provider, model, apiKey, resultData, prompt } )
             responseSpan.innerText = "";
         } else {
             responseSpan.innerText = `${ label }: ${ text }`;
+            lastAiResponse = text;
             sessionStorage.setItem( cacheKey, JSON.stringify( { cachedDate: Date.now(), text } ) );
         }
     } catch( e ) {

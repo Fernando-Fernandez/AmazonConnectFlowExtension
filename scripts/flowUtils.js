@@ -394,6 +394,194 @@
         return { actionCount: list.length, transitionCount, typeCounts };
     }
 
+    // ---- Flow linter ---------------------------------------------------------
+
+    // action types that legitimately end a flow (no outgoing path expected)
+    const TERMINAL_TYPES = new Set( [ "DisconnectParticipant", "EndFlowExecution" ] );
+    // types that hand control elsewhere, so "no outgoing path" is acceptable
+    const TRANSFER_TYPES = new Set( [
+        "TransferToFlow", "TransferContactToQueue", "TransferParticipantToThirdParty",
+    ] );
+    // types that call external systems and should wire an error branch
+    const FALLIBLE_TYPES = new Set( [
+        "InvokeLambdaFunction", "GetParticipantInput", "TransferContactToQueue",
+        "TransferToFlow", "InvokeFlowModule", "CreateCallbackContact", "UpdateContactTargetQueue",
+    ] );
+
+    // turns an ARN into a readable label where the name is derivable from the ARN
+    // itself (Lambda function names are embedded; Connect/Lex resources expose
+    // only an id without an API call)
+    function humanizeArn( arn ) {
+        if( typeof arn !== "string" || ! arn.startsWith( "arn:aws" ) ) {
+            return arn;
+        }
+        const lambda = arn.match( /:function:([^:]+)/ );
+        if( lambda ) {
+            return `Lambda "${ lambda[ 1 ] }"`;
+        }
+        const connect = arn.match( /:instance\/[^/]+\/([^/]+)\/([^/\s]+)/ );
+        if( connect ) {
+            return `${ connect[ 1 ] } ${ connect[ 2 ].slice( 0, 8 ) }…`;
+        }
+        const lex = arn.match( /:bot-alias\/([^/\s]+)/ );
+        if( lex ) {
+            return `Lex bot ${ lex[ 1 ] }`;
+        }
+        return arn;
+    }
+
+    // collects every outgoing transition target for an action
+    function getOutgoingTransitions( action ) {
+        const transitions = action.Transitions || {};
+        const out = [];
+        if( transitions.NextAction ) {
+            out.push( { target: transitions.NextAction, kind: "next" } );
+        }
+        ( transitions.Conditions || [] ).forEach( c =>
+            out.push( { target: c.NextAction, kind: "condition" } ) );
+        ( transitions.Errors || [] ).forEach( e =>
+            out.push( { target: e.NextAction, kind: "error", errorType: e.ErrorType } ) );
+        return out;
+    }
+
+    // finds literal ARNs anywhere in an action's parameters
+    function findArns( params ) {
+        const arns = [];
+        const visit = ( value ) => {
+            if( typeof value === "string" ) {
+                const matches = value.match( /arn:aws[a-z-]*:[^\s"']+/g );
+                if( matches ) {
+                    arns.push( ...matches );
+                }
+            } else if( Array.isArray( value ) ) {
+                value.forEach( visit );
+            } else if( value && typeof value === "object" ) {
+                Object.values( value ).forEach( visit );
+            }
+        };
+        visit( params || {} );
+        return [ ...new Set( arns ) ];
+    }
+
+    // detects cycles in the transition graph via DFS (returns unique cycles)
+    function findCycles( byId ) {
+        const WHITE = 0, GRAY = 1, BLACK = 2;
+        const color = new Map();
+        for( const id of byId.keys() ) {
+            color.set( id, WHITE );
+        }
+        const cycles = [];
+        const seen = new Set();
+        const stack = [];
+
+        const dfs = ( id ) => {
+            color.set( id, GRAY );
+            stack.push( id );
+            for( const { target } of getOutgoingTransitions( byId.get( id ) ) ) {
+                if( ! target || ! byId.has( target ) ) {
+                    continue;
+                }
+                if( color.get( target ) === GRAY ) {
+                    const cycle = stack.slice( stack.indexOf( target ) );
+                    const key = [ ...cycle ].sort().join( "," );
+                    if( ! seen.has( key ) ) {
+                        seen.add( key );
+                        cycles.push( cycle );
+                    }
+                } else if( color.get( target ) === WHITE ) {
+                    dfs( target );
+                }
+            }
+            stack.pop();
+            color.set( id, BLACK );
+        };
+
+        for( const id of byId.keys() ) {
+            if( color.get( id ) === WHITE ) {
+                dfs( id );
+            }
+        }
+        return cycles;
+    }
+
+    // statically validates a flow, returning findings: { id, type, severity, code, message }
+    function lintFlow( contactFlowContent ) {
+        const findings = [];
+        const actions = contactFlowContent?.Actions || [];
+        const startId = contactFlowContent?.StartAction;
+        const byId = new Map( actions.map( a => [ a.Identifier, a ] ) );
+        const labelOf = ( action ) => ACTION_TYPE_MAP.get( action.Type ) ?? action.Type;
+
+        // reachability: breadth-first walk from the start action
+        const reachable = new Set();
+        if( startId && byId.has( startId ) ) {
+            const queue = [ startId ];
+            reachable.add( startId );
+            while( queue.length ) {
+                const action = byId.get( queue.shift() );
+                for( const { target } of getOutgoingTransitions( action ) ) {
+                    if( target && byId.has( target ) && ! reachable.has( target ) ) {
+                        reachable.add( target );
+                        queue.push( target );
+                    }
+                }
+            }
+        }
+
+        for( const action of actions ) {
+            const label = labelOf( action );
+            const outgoing = getOutgoingTransitions( action );
+
+            if( startId && ! reachable.has( action.Identifier ) ) {
+                findings.push( { id: action.Identifier, type: label, severity: "warning",
+                    code: "unreachable", message: `${ label } is unreachable from the start of the flow.` } );
+            }
+
+            for( const o of outgoing ) {
+                if( ! o.target ) {
+                    const branch = o.kind === "error" ? ( o.errorType || "error" ) : o.kind;
+                    findings.push( { id: action.Identifier, type: label, severity: "error",
+                        code: "unconnected-branch", message: `${ label } has an unconnected ${ branch } branch.` } );
+                } else if( ! byId.has( o.target ) ) {
+                    findings.push( { id: action.Identifier, type: label, severity: "error",
+                        code: "dangling-branch", message: `${ label } points to a missing element.` } );
+                }
+            }
+
+            if( outgoing.length === 0 && ! TERMINAL_TYPES.has( action.Type ) && ! TRANSFER_TYPES.has( action.Type ) ) {
+                findings.push( { id: action.Identifier, type: label, severity: "warning",
+                    code: "dead-end", message: `${ label } has no outgoing path and is not a Disconnect/End block.` } );
+            }
+
+            if( FALLIBLE_TYPES.has( action.Type ) ) {
+                const hasErrorBranch = ( action.Transitions?.Errors || [] ).some( e => e.NextAction );
+                if( ! hasErrorBranch ) {
+                    findings.push( { id: action.Identifier, type: label, severity: "warning",
+                        code: "missing-error-handler", message: `${ label } has no error branch; failures will fall through.` } );
+                }
+            }
+
+            const arns = findArns( action.Parameters );
+            if( arns.length ) {
+                findings.push( { id: action.Identifier, type: label, severity: "info", code: "hardcoded-arn",
+                    message: `${ label } references a hardcoded ARN (${ humanizeArn( arns[ 0 ] ) }${ arns.length > 1 ? `, +${ arns.length - 1 } more` : "" }) — ties the flow to one account/region.` } );
+            }
+        }
+
+        for( const cycle of findCycles( byId ) ) {
+            const labels = cycle.map( id => labelOf( byId.get( id ) ) ).join( " → " );
+            findings.push( { id: cycle[ 0 ], type: labelOf( byId.get( cycle[ 0 ] ) ), severity: "info",
+                code: "loop", message: `Loop detected (${ labels }) — confirm it has an exit condition.` } );
+        }
+
+        if( actions.length && ! actions.some( a => TERMINAL_TYPES.has( a.Type ) ) ) {
+            findings.push( { id: null, type: "Flow", severity: "warning", code: "no-terminal",
+                message: "Flow has no Disconnect or End block." } );
+        }
+
+        return findings;
+    }
+
     return {
         ACTION_TYPE_MAP,
         GPT_SYSTEM_PROMPT,
@@ -408,5 +596,7 @@
         buildProviderRequest,
         parseProviderResponse,
         summarizeActions,
+        lintFlow,
+        humanizeArn,
     };
 } ) );

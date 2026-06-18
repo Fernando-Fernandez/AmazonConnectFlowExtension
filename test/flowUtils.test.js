@@ -15,6 +15,8 @@ const {
     buildProviderRequest,
     parseProviderResponse,
     summarizeActions,
+    lintFlow,
+    humanizeArn,
 } = require( "../scripts/flowUtils.js" );
 
 test( "ACTION_TYPE_MAP maps known Connect action types to friendly labels", () => {
@@ -192,4 +194,42 @@ test( "providers list only current, non-retired models", () => {
     for ( const dead of [ "gemini-1.5-flash", "gemini-1.5-pro", "gemini-2.0-flash" ] ) {
         assert.ok( ! PROVIDERS.gemini.models.includes( dead ), `shut-down model present: ${ dead }` );
     }
+} );
+
+test( "humanizeArn extracts Lambda name and Connect resource type/id", () => {
+    assert.equal( humanizeArn( "arn:aws:lambda:us-west-2:162798700688:function:my_fn" ), 'Lambda "my_fn"' );
+    assert.equal( humanizeArn( "arn:aws:lambda:us-west-2:1:function:my_fn:active" ), 'Lambda "my_fn"' );
+    assert.ok( humanizeArn( "arn:aws:connect:us-west-2:1:instance/iid/queue/abcd1234-ef" ).startsWith( "queue abcd1234" ) );
+    assert.equal( humanizeArn( "not-an-arn" ), "not-an-arn" );
+} );
+
+test( "lintFlow flags unreachable, dead-end, unconnected, missing-error, loop, arn, no-terminal", () => {
+    const content = {
+        StartAction: "a1",
+        Actions: [
+            { Identifier: "a1", Type: "MessageParticipant", Transitions: { NextAction: "a2" } },
+            { Identifier: "a2", Type: "InvokeLambdaFunction",
+              Parameters: { LambdaFunctionARN: "arn:aws:lambda:us-west-2:1:function:fn" },
+              Transitions: { NextAction: "a3", Errors: [] } },
+            { Identifier: "a3", Type: "GetParticipantInput",
+              Transitions: { Conditions: [ { NextAction: "", Condition: {} } ], Errors: [ { NextAction: "a4", ErrorType: "NoMatchingError" } ] } },
+            { Identifier: "a4", Type: "MessageParticipant", Transitions: { NextAction: "a3" } },
+            { Identifier: "orphan", Type: "MessageParticipant", Transitions: {} },
+        ],
+    };
+    const codes = new Set( lintFlow( content ).map( f => f.code ) );
+    for ( const expected of [ "unreachable", "dead-end", "unconnected-branch", "missing-error-handler", "loop", "hardcoded-arn", "no-terminal" ] ) {
+        assert.ok( codes.has( expected ), `missing finding: ${ expected }` );
+    }
+} );
+
+test( "lintFlow is clean for a well-formed flow", () => {
+    const content = {
+        StartAction: "s1",
+        Actions: [
+            { Identifier: "s1", Type: "MessageParticipant", Transitions: { NextAction: "s2" } },
+            { Identifier: "s2", Type: "DisconnectParticipant", Transitions: {} },
+        ],
+    };
+    assert.equal( lintFlow( content ).length, 0 );
 } );

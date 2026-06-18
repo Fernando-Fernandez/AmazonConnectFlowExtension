@@ -37,10 +37,7 @@
         [ 'TransferParticipantToThirdParty', 'Transfer to phone number' ],
     ] );
 
-    // OpenAI request configuration. A single current model replaces the former
-    // gpt-3.5-turbo / gpt-3.5-turbo-16k pair: gpt-4o-mini has a 128k-token
-    // context window, so the byte-count model switch is no longer needed.
-    const GPT_MODEL = "gpt-4o-mini";
+    // shared AI request configuration
     const GPT_SYSTEM_PROMPT = "You are an expert at troubleshooting and explaining Amazon Connect flows.";
     // generous safety cap so a pathological flow cannot produce a runaway payload
     const MAX_DATA_CHARS = 100000;
@@ -52,6 +49,52 @@
         presence_penalty: 0,
     };
 
+    // one-click prompts shown as buttons in the AI panel. The flow definition
+    // table is appended after the prompt text, so each ends by pointing at it.
+    const QUICK_PROMPTS = [
+        {
+            id: "explain",
+            label: "Explain",
+            prompt: "Please examine the Amazon Connect contact flow described below, "
+                + "say what the entire flow's purpose seems to be, list the possible outcomes of this flow, "
+                + "identify decision-making elements then make improvement suggestions for any potential "
+                + "issues you identify.",
+        },
+        {
+            id: "summarize",
+            label: "Summarize",
+            prompt: "In one short paragraph, summarize what this Amazon Connect contact flow does in plain "
+                + "language for a non-technical reader. The flow is described below.",
+        },
+        {
+            id: "audit",
+            label: "Audit issues",
+            prompt: "Audit this Amazon Connect contact flow for problems: dead-end blocks with no Disconnect, "
+                + "branches with no error handling, unreachable blocks, possible infinite loops, and hardcoded "
+                + "values. List each issue with its element id and a recommended fix. The flow is described below.",
+        },
+        {
+            id: "journey",
+            label: "Customer journey",
+            prompt: "Describe the caller's experience through this Amazon Connect contact flow step by step, "
+                + "from entry to each possible ending, as a numbered journey. The flow is described below.",
+        },
+        {
+            id: "endings",
+            label: "List endings",
+            prompt: "List every way this Amazon Connect contact flow can terminate (disconnect, transfer to "
+                + "queue/flow/phone number, callback, end flow) and the conditions that lead to each. The flow "
+                + "is described below.",
+        },
+        {
+            id: "decisions",
+            label: "Decisions",
+            prompt: "List every decision point (Check contact attributes / Get customer input) in this Amazon "
+                + "Connect contact flow and explain what each branch or condition does and where it leads. The "
+                + "flow is described below.",
+        },
+    ];
+
     function removePrefixes( value ) {
         // values are usually strings, but Connect parameters can also hold
         // numbers/booleans; coerce so .replaceAll never throws (the value is
@@ -59,7 +102,54 @@
         return String( value ).replaceAll( /\$\.(Attributes|External|Lex)?\.?/g, ' ' );
     }
 
-    function getDescriptionOfStructure( attribute, value ) {
+    // builds an { arn: friendlyName } map from an action's metadata. Connect
+    // stores the name the designer displays (Lambda / module / prompt / queue /
+    // etc.) in ActionMetadata, so names resolve offline with no API call.
+    // The popup passes the merged action; the linter passes the metadata entry.
+    function arnNameMap( action, meta ) {
+        meta = meta || action;
+        const map = {};
+        const metaParams = meta?.parameters;
+        if( metaParams && typeof metaParams === 'object' ) {
+            for( const key in metaParams ) {
+                const displayName = metaParams[ key ]?.displayName;
+                const arnValue = action.Parameters?.[ key ];
+                if( displayName && typeof arnValue === 'string' ) {
+                    map[ arnValue ] = displayName;
+                }
+            }
+        }
+        // prompts: each audio clip pairs an ARN id with readable text
+        if( Array.isArray( meta?.audio ) ) {
+            for( const clip of meta.audio ) {
+                if( clip?.id && clip?.text ) {
+                    map[ clip.id ] = clip.text;
+                }
+            }
+        }
+        // module invocation stores the invoked module's name
+        if( meta?.contactFlowModuleName && action.Parameters?.FlowModuleId ) {
+            map[ action.Parameters.FlowModuleId ] = meta.contactFlowModuleName;
+        }
+        return map;
+    }
+
+    // prefers a metadata display name for an ARN, then a name derived from the
+    // ARN string itself, then the raw value
+    function friendlyArn( value, arnMap ) {
+        if( typeof value !== 'string' ) {
+            return value;
+        }
+        if( arnMap && arnMap[ value ] ) {
+            return arnMap[ value ];
+        }
+        if( value.startsWith( 'arn:aws' ) ) {
+            return humanizeArn( value );
+        }
+        return value;
+    }
+
+    function getDescriptionOfStructure( attribute, value, arnMap ) {
         // expose the values in data structure as plainly as possible
         let description = '';
         for( let innerAttribute in value ) {
@@ -67,13 +157,14 @@
             if( typeof innerValue === 'object' ) {
                 innerValue = JSON.stringify( innerValue );
             }
-            innerValue = removePrefixes( innerValue );
+            innerValue = removePrefixes( friendlyArn( innerValue, arnMap ) );
             description = description + ` | ${attribute}: ${innerAttribute}: ${innerValue}`;
         }
         return description;
     }
 
     function getFullDescription( action ) {
+        const arnMap = arnNameMap( action );
         let description = '';
 
         description += action.Parameters?.Text ?? "";
@@ -82,7 +173,7 @@
             // add each attribute and value
             if( action.Parameters[ attribute ] == action.Parameters?.Text ) {
                 let value = action.Parameters[ attribute ];
-                value = removePrefixes( value );
+                value = removePrefixes( friendlyArn( value, arnMap ) );
                 description += `${attribute}: ${value}`;
             } else {
                 // check if value is another object
@@ -90,13 +181,13 @@
                 if( typeof value === 'object' ) {
                     if( Array.isArray( value ) ) {
                         value.forEach( innerValue => {
-                            description += getDescriptionOfStructure( attribute, innerValue );
+                            description += getDescriptionOfStructure( attribute, innerValue, arnMap );
                         } );
                     } else {
-                        description += getDescriptionOfStructure( attribute, value );
+                        description += getDescriptionOfStructure( attribute, value, arnMap );
                     }
                 } else {
-                    value = removePrefixes( value );
+                    value = removePrefixes( friendlyArn( value, arnMap ) );
                     description += ` | ${attribute}: ${value}`;
                 }
             }
@@ -176,42 +267,391 @@
         return returnWordArray;
     }
 
-    // builds the OpenAI chat-completions request body. Using JSON.stringify (not
-    // string concatenation) means the flow text is escaped correctly and reaches
-    // the model verbatim.
-    function buildChatCompletionPayload( { resultData, prompt, model = GPT_MODEL,
-            systemPrompt = GPT_SYSTEM_PROMPT, options = {} } ) {
-        // collapse runs of whitespace; JSON.stringify handles all escaping
+    // collapses whitespace and caps the flow text to a safe size
+    function prepareFlowData( resultData ) {
         let data = resultData.replaceAll( '\t', ' ' ).replaceAll( '   ', ' ' );
         if( data.length > MAX_DATA_CHARS ) {
             data = data.substring( 0, MAX_DATA_CHARS );
         }
+        return data;
+    }
 
-        const params = { ...GPT_DEFAULTS, ...options };
-        return JSON.stringify( {
-            model,
-            messages: [
-                { role: "system", content: systemPrompt },
-                { role: "user", content: `${prompt} ${data}` }
-            ],
-            temperature: params.temperature,
-            max_tokens: params.max_tokens,
-            top_p: params.top_p,
-            frequency_penalty: params.frequency_penalty,
-            presence_penalty: params.presence_penalty
-        } );
+    // Supported AI providers. Each is called directly from the browser with the
+    // user's own key (Ollama runs locally and needs none). Models are editable
+    // here; the popup exposes them in a dropdown.
+    const PROVIDERS = {
+        openai: {
+            label: "OpenAI (GPT)",
+            needsKey: true,
+            keyLabel: "OpenAI API key",
+            defaultModel: "gpt-5.4-mini",
+            models: [ "gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano", "gpt-4.1", "gpt-4.1-mini" ],
+        },
+        anthropic: {
+            label: "Anthropic (Claude)",
+            needsKey: true,
+            keyLabel: "Anthropic API key",
+            defaultModel: "claude-opus-4-8",
+            models: [ "claude-opus-4-8", "claude-sonnet-4-6", "claude-haiku-4-5" ],
+        },
+        gemini: {
+            label: "Google (Gemini)",
+            needsKey: true,
+            keyLabel: "Google AI API key",
+            defaultModel: "gemini-2.5-flash",
+            models: [ "gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash" ],
+        },
+        ollama: {
+            label: "Ollama (local)",
+            needsKey: false,
+            keyLabel: "",
+            defaultModel: "llama3.1",
+            models: [ "llama3.1", "llama3.2", "mistral", "qwen2.5" ],
+        },
+    };
+
+    // builds the HTTP request ({ url, headers, body }) for the chosen provider.
+    // Bodies are built with JSON.stringify so the flow text is escaped correctly
+    // and reaches the model verbatim.
+    function buildProviderRequest( { provider, model, apiKey, resultData, prompt,
+            systemPrompt = GPT_SYSTEM_PROMPT } ) {
+        const data = prepareFlowData( resultData );
+        const userContent = `${prompt} ${data}`;
+
+        switch( provider ) {
+            case "openai":
+                // GPT-5 models require max_completion_tokens (not max_tokens) and
+                // reject temperature/top_p; omitting them keeps the request valid
+                // across both the GPT-5 and GPT-4.1 families on chat completions.
+                return {
+                    url: "https://api.openai.com/v1/chat/completions",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": `Bearer ${apiKey}`,
+                    },
+                    body: JSON.stringify( {
+                        model,
+                        messages: [
+                            { role: "system", content: systemPrompt },
+                            { role: "user", content: userContent },
+                        ],
+                        max_completion_tokens: GPT_DEFAULTS.max_tokens,
+                    } ),
+                };
+            case "anthropic":
+                return {
+                    url: "https://api.anthropic.com/v1/messages",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "x-api-key": apiKey,
+                        "anthropic-version": "2023-06-01",
+                        // opt in to calling the API directly from a browser
+                        "anthropic-dangerous-direct-browser-access": "true",
+                    },
+                    // current Claude models reject temperature/top_p; system is a
+                    // top-level field, not a message
+                    body: JSON.stringify( {
+                        model,
+                        max_tokens: GPT_DEFAULTS.max_tokens,
+                        system: systemPrompt,
+                        messages: [ { role: "user", content: userContent } ],
+                    } ),
+                };
+            case "gemini":
+                return {
+                    url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+                    headers: {
+                        "Content-Type": "application/json",
+                        "x-goog-api-key": apiKey,
+                    },
+                    body: JSON.stringify( {
+                        systemInstruction: { parts: [ { text: systemPrompt } ] },
+                        contents: [ { role: "user", parts: [ { text: userContent } ] } ],
+                        generationConfig: {
+                            maxOutputTokens: GPT_DEFAULTS.max_tokens,
+                            temperature: GPT_DEFAULTS.temperature,
+                        },
+                    } ),
+                };
+            case "ollama":
+                return {
+                    url: "http://localhost:11434/api/chat",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify( {
+                        model,
+                        messages: [
+                            { role: "system", content: systemPrompt },
+                            { role: "user", content: userContent },
+                        ],
+                        stream: false,
+                    } ),
+                };
+            default:
+                throw new Error( `Unknown provider: ${provider}` );
+        }
+    }
+
+    // extracts { text } or { error } from a provider's parsed JSON response
+    function parseProviderResponse( provider, json ) {
+        const error = json?.error?.message
+            ?? ( typeof json?.error === "string" ? json.error : undefined );
+        if( error ) {
+            return { error };
+        }
+
+        let text;
+        switch( provider ) {
+            case "openai":
+                text = json?.choices?.[ 0 ]?.message?.content;
+                break;
+            case "anthropic":
+                text = Array.isArray( json?.content )
+                    ? json.content.map( b => b?.text ?? "" ).join( "" )
+                    : undefined;
+                break;
+            case "gemini":
+                text = json?.candidates?.[ 0 ]?.content?.parts
+                    ?.map( p => p?.text ?? "" ).join( "" );
+                break;
+            case "ollama":
+                text = json?.message?.content;
+                break;
+        }
+        return { text };
+    }
+
+    // summarizes a flow's actions for the left-hand summary column
+    function summarizeActions( actions ) {
+        const list = actions || [];
+        const typeCounts = {};
+        let transitionCount = 0;
+        for( const action of list ) {
+            const label = ACTION_TYPE_MAP.get( action.Type ) ?? action.Type;
+            typeCounts[ label ] = ( typeCounts[ label ] || 0 ) + 1;
+            const transitions = action.Transitions || {};
+            if( transitions.NextAction ) {
+                transitionCount++;
+            }
+            if( Array.isArray( transitions.Conditions ) ) {
+                transitionCount += transitions.Conditions.length;
+            }
+            if( Array.isArray( transitions.Errors ) ) {
+                transitionCount += transitions.Errors.length;
+            }
+        }
+        return { actionCount: list.length, transitionCount, typeCounts };
+    }
+
+    // ---- Flow linter ---------------------------------------------------------
+
+    // action types that legitimately end a flow (no outgoing path expected)
+    // contact-flow terminals plus the module terminal (EndFlowModuleExecution),
+    // so a valid module ending isn't flagged as a dead-end / missing terminal
+    const TERMINAL_TYPES = new Set( [
+        "DisconnectParticipant", "EndFlowExecution", "EndFlowModuleExecution",
+    ] );
+    // types that hand control elsewhere, so "no outgoing path" is acceptable
+    const TRANSFER_TYPES = new Set( [
+        "TransferToFlow", "TransferContactToQueue", "TransferParticipantToThirdParty",
+    ] );
+    // types that call external systems and should wire an error branch
+    const FALLIBLE_TYPES = new Set( [
+        "InvokeLambdaFunction", "GetParticipantInput", "TransferContactToQueue",
+        "TransferToFlow", "InvokeFlowModule", "CreateCallbackContact", "UpdateContactTargetQueue",
+    ] );
+
+    // turns an ARN into a readable label where the name is derivable from the ARN
+    // itself (Lambda function names are embedded; Connect/Lex resources expose
+    // only an id without an API call)
+    function humanizeArn( arn ) {
+        if( typeof arn !== "string" || ! arn.startsWith( "arn:aws" ) ) {
+            return arn;
+        }
+        const lambda = arn.match( /:function:([^:]+)/ );
+        if( lambda ) {
+            return `Lambda "${ lambda[ 1 ] }"`;
+        }
+        const connect = arn.match( /:instance\/[^/]+\/([^/]+)\/([^/\s]+)/ );
+        if( connect ) {
+            return `${ connect[ 1 ] } ${ connect[ 2 ].slice( 0, 8 ) }…`;
+        }
+        const lex = arn.match( /:bot-alias\/([^/\s]+)/ );
+        if( lex ) {
+            return `Lex bot ${ lex[ 1 ] }`;
+        }
+        return arn;
+    }
+
+    // collects every outgoing transition target for an action
+    function getOutgoingTransitions( action ) {
+        const transitions = action.Transitions || {};
+        const out = [];
+        if( transitions.NextAction ) {
+            out.push( { target: transitions.NextAction, kind: "next" } );
+        }
+        ( transitions.Conditions || [] ).forEach( c =>
+            out.push( { target: c.NextAction, kind: "condition" } ) );
+        ( transitions.Errors || [] ).forEach( e =>
+            out.push( { target: e.NextAction, kind: "error", errorType: e.ErrorType } ) );
+        return out;
+    }
+
+    // finds literal ARNs anywhere in an action's parameters
+    function findArns( params ) {
+        const arns = [];
+        const visit = ( value ) => {
+            if( typeof value === "string" ) {
+                const matches = value.match( /arn:aws[a-z-]*:[^\s"']+/g );
+                if( matches ) {
+                    arns.push( ...matches );
+                }
+            } else if( Array.isArray( value ) ) {
+                value.forEach( visit );
+            } else if( value && typeof value === "object" ) {
+                Object.values( value ).forEach( visit );
+            }
+        };
+        visit( params || {} );
+        return [ ...new Set( arns ) ];
+    }
+
+    // detects cycles in the transition graph via DFS (returns unique cycles)
+    function findCycles( byId ) {
+        const WHITE = 0, GRAY = 1, BLACK = 2;
+        const color = new Map();
+        for( const id of byId.keys() ) {
+            color.set( id, WHITE );
+        }
+        const cycles = [];
+        const seen = new Set();
+        const stack = [];
+
+        const dfs = ( id ) => {
+            color.set( id, GRAY );
+            stack.push( id );
+            for( const { target } of getOutgoingTransitions( byId.get( id ) ) ) {
+                if( ! target || ! byId.has( target ) ) {
+                    continue;
+                }
+                if( color.get( target ) === GRAY ) {
+                    const cycle = stack.slice( stack.indexOf( target ) );
+                    const key = [ ...cycle ].sort().join( "," );
+                    if( ! seen.has( key ) ) {
+                        seen.add( key );
+                        cycles.push( cycle );
+                    }
+                } else if( color.get( target ) === WHITE ) {
+                    dfs( target );
+                }
+            }
+            stack.pop();
+            color.set( id, BLACK );
+        };
+
+        for( const id of byId.keys() ) {
+            if( color.get( id ) === WHITE ) {
+                dfs( id );
+            }
+        }
+        return cycles;
+    }
+
+    // statically validates a flow, returning findings: { id, type, severity, code, message }
+    function lintFlow( contactFlowContent ) {
+        const findings = [];
+        const actions = contactFlowContent?.Actions || [];
+        const startId = contactFlowContent?.StartAction;
+        const byId = new Map( actions.map( a => [ a.Identifier, a ] ) );
+        const labelOf = ( action ) => ACTION_TYPE_MAP.get( action.Type ) ?? action.Type;
+
+        // reachability: breadth-first walk from the start action
+        const reachable = new Set();
+        if( startId && byId.has( startId ) ) {
+            const queue = [ startId ];
+            reachable.add( startId );
+            while( queue.length ) {
+                const action = byId.get( queue.shift() );
+                for( const { target } of getOutgoingTransitions( action ) ) {
+                    if( target && byId.has( target ) && ! reachable.has( target ) ) {
+                        reachable.add( target );
+                        queue.push( target );
+                    }
+                }
+            }
+        }
+
+        for( const action of actions ) {
+            const label = labelOf( action );
+            const outgoing = getOutgoingTransitions( action );
+
+            if( startId && ! reachable.has( action.Identifier ) ) {
+                findings.push( { id: action.Identifier, type: label, severity: "warning",
+                    code: "unreachable", message: `${ label } is unreachable from the start of the flow.` } );
+            }
+
+            for( const o of outgoing ) {
+                if( ! o.target ) {
+                    const branch = o.kind === "error" ? ( o.errorType || "error" ) : o.kind;
+                    findings.push( { id: action.Identifier, type: label, severity: "error",
+                        code: "unconnected-branch", message: `${ label } has an unconnected ${ branch } branch.` } );
+                } else if( ! byId.has( o.target ) ) {
+                    findings.push( { id: action.Identifier, type: label, severity: "error",
+                        code: "dangling-branch", message: `${ label } points to a missing element.` } );
+                }
+            }
+
+            if( outgoing.length === 0 && ! TERMINAL_TYPES.has( action.Type ) && ! TRANSFER_TYPES.has( action.Type ) ) {
+                findings.push( { id: action.Identifier, type: label, severity: "warning",
+                    code: "dead-end", message: `${ label } has no outgoing path and is not a Disconnect/End block.` } );
+            }
+
+            if( FALLIBLE_TYPES.has( action.Type ) ) {
+                const hasErrorBranch = ( action.Transitions?.Errors || [] ).some( e => e.NextAction );
+                if( ! hasErrorBranch ) {
+                    findings.push( { id: action.Identifier, type: label, severity: "warning",
+                        code: "missing-error-handler", message: `${ label } has no error branch; failures will fall through.` } );
+                }
+            }
+
+            const arns = findArns( action.Parameters );
+            if( arns.length ) {
+                const meta = contactFlowContent?.Metadata?.ActionMetadata?.[ action.Identifier ];
+                const arnMap = arnNameMap( action, meta );
+                findings.push( { id: action.Identifier, type: label, severity: "info", code: "hardcoded-arn",
+                    message: `${ label } references ${ friendlyArn( arns[ 0 ], arnMap ) }${ arns.length > 1 ? `, +${ arns.length - 1 } more` : "" } (hardcoded ARN) — ties the flow to one account/region.` } );
+            }
+        }
+
+        for( const cycle of findCycles( byId ) ) {
+            const labels = cycle.map( id => labelOf( byId.get( id ) ) ).join( " → " );
+            findings.push( { id: cycle[ 0 ], type: labelOf( byId.get( cycle[ 0 ] ) ), severity: "info",
+                code: "loop", message: `Loop detected (${ labels }) — confirm it has an exit condition.` } );
+        }
+
+        if( actions.length && ! actions.some( a => TERMINAL_TYPES.has( a.Type ) ) ) {
+            findings.push( { id: null, type: "Flow", severity: "warning", code: "no-terminal",
+                message: "Flow has no Disconnect or End block." } );
+        }
+
+        return findings;
     }
 
     return {
         ACTION_TYPE_MAP,
-        GPT_MODEL,
         GPT_SYSTEM_PROMPT,
         MAX_DATA_CHARS,
         GPT_DEFAULTS,
+        PROVIDERS,
+        QUICK_PROMPTS,
         removePrefixes,
         getDescriptionOfStructure,
         getFullDescription,
         wordWrapTextIntoRows,
-        buildChatCompletionPayload,
+        buildProviderRequest,
+        parseProviderResponse,
+        summarizeActions,
+        lintFlow,
+        humanizeArn,
+        arnNameMap,
     };
 } ) );

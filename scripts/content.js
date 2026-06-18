@@ -11,7 +11,8 @@ const BUTTON_SECTION_STYLE = "display: flex; flex-direction: row; flex-wrap: now
 const BUTTON_BAR_FIXED_STYLE = "display: flex; flex-direction: row; flex-wrap: nowrap; gap: 10px; align-items: center; position: fixed; z-index: 1000; ";
 // horizontal gap between the title (and its edit icon) and the button bar
 const BUTTON_BAR_TITLE_GAP = 60;
-const BUTTON_STYLE = "background-color: blueviolet!important; color: white!important; ";
+const BUTTON_STYLE = "background-color: blueviolet!important; color: white!important; "
+    + "border: none!important; border-radius: 8px!important; padding: 6px 12px!important; cursor: pointer!important; ";
 
 let sessionId;             // host session cookies; reused across flows on the host
 let instantiationTimer;    // shared by injection retry and the iframe-message delay

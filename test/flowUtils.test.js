@@ -5,13 +5,19 @@ const assert = require( "node:assert/strict" );
 
 const {
     ACTION_TYPE_MAP,
-    GPT_MODEL,
     MAX_DATA_CHARS,
+    PROVIDERS,
+    QUICK_PROMPTS,
     removePrefixes,
     getDescriptionOfStructure,
     getFullDescription,
     wordWrapTextIntoRows,
-    buildChatCompletionPayload,
+    buildProviderRequest,
+    parseProviderResponse,
+    summarizeActions,
+    lintFlow,
+    humanizeArn,
+    arnNameMap,
 } = require( "../scripts/flowUtils.js" );
 
 test( "ACTION_TYPE_MAP maps known Connect action types to friendly labels", () => {
@@ -69,30 +75,218 @@ test( "getFullDescription includes the Text and other parameters", () => {
     assert.ok( result.includes( "LoopCount: 3" ) );
 } );
 
-test( "buildChatCompletionPayload produces valid JSON for the current model", () => {
-    const payload = buildChatCompletionPayload( { resultData: "some flow text", prompt: "Explain:" } );
-    const parsed = JSON.parse( payload );
-    assert.equal( parsed.model, GPT_MODEL );
-    assert.equal( parsed.messages[ 0 ].role, "system" );
-    assert.equal( parsed.messages[ 1 ].role, "user" );
-    assert.ok( parsed.messages[ 1 ].content.startsWith( "Explain:" ) );
-} );
-
-test( "buildChatCompletionPayload preserves quotes, apostrophes, newlines and backslashes verbatim", () => {
+test( "buildProviderRequest preserves quotes, apostrophes, newlines and backslashes verbatim", () => {
     // regression guard for the old hand-built-JSON curly-quote corruption
     const resultData = 'Flow: "Main"\nText: it\'s fine\nPath: C:\\temp';
-    const payload = buildChatCompletionPayload( { resultData, prompt: "Explain:" } );
-    const content = JSON.parse( payload ).messages[ 1 ].content;
+    const req = buildProviderRequest( { provider: "openai", model: "gpt-5.4-mini", apiKey: "k", resultData, prompt: "Explain:" } );
+    const content = JSON.parse( req.body ).messages[ 1 ].content;
     assert.ok( content.includes( '"Main"' ) );
     assert.ok( content.includes( "it's fine" ) );
     assert.ok( content.includes( "C:\\temp" ) );
-    // make sure no curly substitution leaked in
     assert.ok( ! content.includes( "“" ) && ! content.includes( "‘" ) );
 } );
 
-test( "buildChatCompletionPayload truncates oversized flow data", () => {
+test( "buildProviderRequest truncates oversized flow data", () => {
     const prompt = "Explain:";
     const resultData = "x".repeat( MAX_DATA_CHARS + 500 );
-    const content = JSON.parse( buildChatCompletionPayload( { resultData, prompt } ) ).messages[ 1 ].content;
+    const req = buildProviderRequest( { provider: "openai", model: "gpt-5.4-mini", apiKey: "k", resultData, prompt } );
+    const content = JSON.parse( req.body ).messages[ 1 ].content;
     assert.equal( content.length, prompt.length + 1 + MAX_DATA_CHARS );
+} );
+
+test( "PROVIDERS lists the four supported providers with default models", () => {
+    assert.deepEqual( Object.keys( PROVIDERS ).sort(), [ "anthropic", "gemini", "ollama", "openai" ] );
+    assert.equal( PROVIDERS.anthropic.defaultModel, "claude-opus-4-8" );
+    assert.equal( PROVIDERS.ollama.needsKey, false );
+    assert.ok( PROVIDERS.openai.models.includes( "gpt-5.4-mini" ) );
+} );
+
+test( "buildProviderRequest builds a valid OpenAI request (GPT-5 compatible)", () => {
+    const req = buildProviderRequest( { provider: "openai", model: "gpt-5.4-mini", apiKey: "sk-x", resultData: "flow text", prompt: "Explain:" } );
+    assert.equal( req.url, "https://api.openai.com/v1/chat/completions" );
+    assert.equal( req.headers.Authorization, "Bearer sk-x" );
+    const body = JSON.parse( req.body );
+    assert.equal( body.model, "gpt-5.4-mini" );
+    assert.equal( body.messages[ 1 ].content, "Explain: flow text" );
+    // GPT-5 rejects max_tokens/temperature; must use max_completion_tokens only
+    assert.ok( body.max_completion_tokens > 0 );
+    assert.ok( ! ( "max_tokens" in body ) );
+    assert.ok( ! ( "temperature" in body ) );
+    assert.ok( ! ( "top_p" in body ) );
+} );
+
+test( "buildProviderRequest builds a valid Anthropic request without sampling params", () => {
+    const req = buildProviderRequest( { provider: "anthropic", model: "claude-opus-4-8", apiKey: "sk-ant", resultData: "flow", prompt: "Explain:" } );
+    assert.equal( req.url, "https://api.anthropic.com/v1/messages" );
+    assert.equal( req.headers[ "x-api-key" ], "sk-ant" );
+    assert.equal( req.headers[ "anthropic-version" ], "2023-06-01" );
+    assert.equal( req.headers[ "anthropic-dangerous-direct-browser-access" ], "true" );
+    const body = JSON.parse( req.body );
+    assert.equal( body.model, "claude-opus-4-8" );
+    assert.ok( body.max_tokens > 0 );
+    assert.ok( typeof body.system === "string" );
+    assert.equal( body.messages[ 0 ].content, "Explain: flow" );
+    // current Claude models 400 on these
+    assert.ok( ! ( "temperature" in body ) );
+    assert.ok( ! ( "top_p" in body ) );
+} );
+
+test( "buildProviderRequest builds Gemini and Ollama requests", () => {
+    const gem = buildProviderRequest( { provider: "gemini", model: "gemini-2.5-flash", apiKey: "g-key", resultData: "f", prompt: "P:" } );
+    assert.ok( gem.url.includes( "gemini-2.5-flash:generateContent" ) );
+    assert.equal( gem.headers[ "x-goog-api-key" ], "g-key" );
+    assert.equal( JSON.parse( gem.body ).contents[ 0 ].parts[ 0 ].text, "P: f" );
+
+    const oll = buildProviderRequest( { provider: "ollama", model: "llama3.1", resultData: "f", prompt: "P:" } );
+    assert.equal( oll.url, "http://localhost:11434/api/chat" );
+    assert.equal( JSON.parse( oll.body ).stream, false );
+} );
+
+test( "buildProviderRequest throws on an unknown provider", () => {
+    assert.throws( () => buildProviderRequest( { provider: "nope", resultData: "x", prompt: "y" } ) );
+} );
+
+test( "parseProviderResponse extracts text per provider shape", () => {
+    assert.equal( parseProviderResponse( "openai", { choices: [ { message: { content: "hi" } } ] } ).text, "hi" );
+    assert.equal( parseProviderResponse( "anthropic", { content: [ { type: "text", text: "hi" } ] } ).text, "hi" );
+    assert.equal( parseProviderResponse( "gemini", { candidates: [ { content: { parts: [ { text: "hi" } ] } } ] } ).text, "hi" );
+    assert.equal( parseProviderResponse( "ollama", { message: { content: "hi" } } ).text, "hi" );
+} );
+
+test( "parseProviderResponse surfaces provider errors", () => {
+    assert.equal( parseProviderResponse( "openai", { error: { message: "bad key" } } ).error, "bad key" );
+    assert.equal( parseProviderResponse( "ollama", { error: "model not found" } ).error, "model not found" );
+} );
+
+test( "summarizeActions counts actions, transitions and types", () => {
+    const actions = [
+        { Type: "MessageParticipant", Transitions: { NextAction: "b", Errors: [ { NextAction: "c" } ] } },
+        { Type: "DisconnectParticipant", Transitions: {} },
+    ];
+    const s = summarizeActions( actions );
+    assert.equal( s.actionCount, 2 );
+    assert.equal( s.transitionCount, 2 );
+    assert.equal( s.typeCounts[ "Play" ], 1 );
+    assert.equal( s.typeCounts[ "Disconnect" ], 1 );
+} );
+
+test( "QUICK_PROMPTS exposes the primary one-click prompts", () => {
+    assert.ok( Array.isArray( QUICK_PROMPTS ) && QUICK_PROMPTS.length >= 6 );
+    assert.equal( QUICK_PROMPTS[ 0 ].id, "explain" );
+    const ids = QUICK_PROMPTS.map( p => p.id );
+    for ( const expected of [ "explain", "summarize", "audit", "journey", "endings", "decisions" ] ) {
+        assert.ok( ids.includes( expected ), `missing prompt: ${ expected }` );
+    }
+    for ( const p of QUICK_PROMPTS ) {
+        assert.ok( p.label && typeof p.prompt === "string" && p.prompt.length > 20 );
+    }
+} );
+
+test( "providers list only current, non-retired models", () => {
+    // OpenAI: GPT-5 family (gpt-4o / gpt-4o-mini / gpt-4.1-nano are deprecated)
+    assert.equal( PROVIDERS.openai.defaultModel, "gpt-5.4-mini" );
+    assert.ok( PROVIDERS.openai.models.includes( "gpt-5.5" ) );
+    for ( const dead of [ "gpt-4o", "gpt-4o-mini", "gpt-4.1-nano" ] ) {
+        assert.ok( ! PROVIDERS.openai.models.includes( dead ), `deprecated model present: ${ dead }` );
+    }
+
+    // Gemini: 1.5-flash/-pro and 2.0-flash have been shut down
+    assert.equal( PROVIDERS.gemini.defaultModel, "gemini-2.5-flash" );
+    for ( const dead of [ "gemini-1.5-flash", "gemini-1.5-pro", "gemini-2.0-flash" ] ) {
+        assert.ok( ! PROVIDERS.gemini.models.includes( dead ), `shut-down model present: ${ dead }` );
+    }
+} );
+
+test( "humanizeArn extracts Lambda name and Connect resource type/id", () => {
+    assert.equal( humanizeArn( "arn:aws:lambda:us-west-2:162798700688:function:my_fn" ), 'Lambda "my_fn"' );
+    assert.equal( humanizeArn( "arn:aws:lambda:us-west-2:1:function:my_fn:active" ), 'Lambda "my_fn"' );
+    assert.ok( humanizeArn( "arn:aws:connect:us-west-2:1:instance/iid/queue/abcd1234-ef" ).startsWith( "queue abcd1234" ) );
+    assert.equal( humanizeArn( "not-an-arn" ), "not-an-arn" );
+} );
+
+test( "lintFlow flags unreachable, dead-end, unconnected, missing-error, loop, arn, no-terminal", () => {
+    const content = {
+        StartAction: "a1",
+        Actions: [
+            { Identifier: "a1", Type: "MessageParticipant", Transitions: { NextAction: "a2" } },
+            { Identifier: "a2", Type: "InvokeLambdaFunction",
+              Parameters: { LambdaFunctionARN: "arn:aws:lambda:us-west-2:1:function:fn" },
+              Transitions: { NextAction: "a3", Errors: [] } },
+            { Identifier: "a3", Type: "GetParticipantInput",
+              Transitions: { Conditions: [ { NextAction: "", Condition: {} } ], Errors: [ { NextAction: "a4", ErrorType: "NoMatchingError" } ] } },
+            { Identifier: "a4", Type: "MessageParticipant", Transitions: { NextAction: "a3" } },
+            { Identifier: "orphan", Type: "MessageParticipant", Transitions: {} },
+        ],
+    };
+    const codes = new Set( lintFlow( content ).map( f => f.code ) );
+    for ( const expected of [ "unreachable", "dead-end", "unconnected-branch", "missing-error-handler", "loop", "hardcoded-arn", "no-terminal" ] ) {
+        assert.ok( codes.has( expected ), `missing finding: ${ expected }` );
+    }
+} );
+
+test( "lintFlow is clean for a well-formed flow", () => {
+    const content = {
+        StartAction: "s1",
+        Actions: [
+            { Identifier: "s1", Type: "MessageParticipant", Transitions: { NextAction: "s2" } },
+            { Identifier: "s2", Type: "DisconnectParticipant", Transitions: {} },
+        ],
+    };
+    assert.equal( lintFlow( content ).length, 0 );
+} );
+
+test( "lintFlow treats EndFlowModuleExecution as a valid terminal (modules not noisy)", () => {
+    const moduleContent = {
+        StartAction: "m1",
+        Actions: [
+            { Identifier: "m1", Type: "UpdateContactAttributes", Transitions: { NextAction: "m2" } },
+            { Identifier: "m2", Type: "EndFlowModuleExecution", Transitions: {} },
+        ],
+    };
+    const codes = lintFlow( moduleContent ).map( f => f.code );
+    assert.ok( ! codes.includes( "no-terminal" ), "module end wrongly flagged as no-terminal" );
+    assert.ok( ! codes.includes( "dead-end" ), "EndFlowModuleExecution wrongly flagged as dead-end" );
+    assert.equal( codes.length, 0 );
+} );
+
+test( "arnNameMap resolves names from ActionMetadata (Lambda / module / prompt)", () => {
+    const action = {
+        Parameters: {
+            LambdaFunctionARN: "arn:aws:lambda:us-west-2:1:function:fn",
+            FlowModuleId: "arn:aws:connect:us-west-2:1:instance/i/flow-module/abc",
+        },
+        // metadata fields (lowercase), as merged by the popup
+        parameters: { LambdaFunctionARN: { displayName: "My Lambda" } },
+        audio: [ { id: "arn:aws:connect:us-west-2:1:instance/i/prompt/p1", text: "greeting.wav", type: "Prompt" } ],
+        contactFlowModuleName: "My Module",
+    };
+    const map = arnNameMap( action );
+    assert.equal( map[ "arn:aws:lambda:us-west-2:1:function:fn" ], "My Lambda" );
+    assert.equal( map[ "arn:aws:connect:us-west-2:1:instance/i/prompt/p1" ], "greeting.wav" );
+    assert.equal( map[ "arn:aws:connect:us-west-2:1:instance/i/flow-module/abc" ], "My Module" );
+} );
+
+test( "getFullDescription shows the metadata display name instead of the raw ARN", () => {
+    const action = {
+        Parameters: { LambdaFunctionARN: "arn:aws:lambda:us-west-2:1:function:fn" },
+        parameters: { LambdaFunctionARN: { displayName: "My Lambda" } },
+    };
+    const desc = getFullDescription( action );
+    assert.ok( desc.includes( "My Lambda" ) );
+    assert.ok( ! desc.includes( "arn:aws:lambda" ) );
+} );
+
+test( "lintFlow hardcoded-arn finding uses the friendly name when metadata has one", () => {
+    const content = {
+        StartAction: "x1",
+        Actions: [
+            { Identifier: "x1", Type: "InvokeLambdaFunction",
+              Parameters: { LambdaFunctionARN: "arn:aws:lambda:us-west-2:1:function:fn" },
+              Transitions: { NextAction: "x2", Errors: [ { NextAction: "x2", ErrorType: "NoMatchingError" } ] } },
+            { Identifier: "x2", Type: "DisconnectParticipant", Transitions: {} },
+        ],
+        Metadata: { ActionMetadata: { x1: { parameters: { LambdaFunctionARN: { displayName: "Config Retrieval" } } } } },
+    };
+    const finding = lintFlow( content ).find( f => f.code === "hardcoded-arn" );
+    assert.ok( finding && finding.message.includes( "Config Retrieval" ) );
 } );

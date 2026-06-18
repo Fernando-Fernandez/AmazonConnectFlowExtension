@@ -42,6 +42,11 @@
   
     , "host_permissions": [
       "https://*.connect.aws/*"
+      , "https://api.openai.com/*"
+      , "https://api.anthropic.com/*"
+      , "https://generativelanguage.googleapis.com/*"
+      , "http://localhost/*"
+      , "http://127.0.0.1/*"
     ]
   
   }

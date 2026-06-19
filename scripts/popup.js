@@ -23,6 +23,10 @@ const OFFSET_DUPLICATE_LINE_Y = 10;
 const OFFSET_TEXT_TO_LINE_Y = -5;
 const OFFSET_FACTOR_PER_REPEATED_LINE = 12;
 const MIN_DISTANCE_BETWEEN_RECTS = MAX_RECT_WIDTH + 10;
+// gap a connector keeps when routing around an obstacle element
+const OBSTACLE_CLEARANCE = 16;
+// spacing between parallel connectors entering/leaving the same side of an element
+const LANE_SPACING = 14;
 const TOP = "top", BOTTOM = "bottom", LEFT = "left", RIGHT = "right";
 // deterministic spread for lines routing around the same rectangle; reset per
 // render in setFlow. Replaces a former Math.random() jitter so diagrams are
@@ -736,18 +740,18 @@ function getCoordinatesBetweenRects( srcRectangle, tgtRectangle ) {
     if( targetDirection == TOP || targetDirection == BOTTOM ) {
         let horizontalAdjustment;
         if( targetDirection == TOP ) {
-            horizontalAdjustment = 10 * tgtRectangle.incomingTop;
+            horizontalAdjustment = LANE_SPACING * tgtRectangle.incomingTop;
             tgtRectangle.incomingTop ++;
         }
         if( targetDirection == BOTTOM ) {
-            horizontalAdjustment = 10 * tgtRectangle.incomingBottom;
+            horizontalAdjustment = LANE_SPACING * tgtRectangle.incomingBottom;
             tgtRectangle.incomingBottom ++;
         }
         x2 += horizontalAdjustment;
         textPositionX += horizontalAdjustment;
     }
     if( targetDirection == LEFT ) {
-        const VERTICAL_ADJUSTMENT = 8 * tgtRectangle.incomingLeft;
+        const VERTICAL_ADJUSTMENT = LANE_SPACING * tgtRectangle.incomingLeft;
         tgtRectangle.incomingLeft ++;
         y2 += VERTICAL_ADJUSTMENT;
         textPositionY += VERTICAL_ADJUSTMENT;
@@ -781,7 +785,6 @@ function getCoordinatesBetweenRects( srcRectangle, tgtRectangle ) {
 function getNewPolyLineWithCoordinates( coords, actionMap ) {
     let { x1, y1, x2, y2, textPositionX, textPositionY, sourceDirection, targetDirection } = coords;
 
-    const distanceFromRect = 10;
     let flagLine = false;
     let pathArray = [];
     // begin at the source rect
@@ -835,7 +838,7 @@ function getNewPolyLineWithCoordinates( coords, actionMap ) {
 
 function moveLinesAroundRects( pathArray, coords, actionMap ) {
     // adjust segments to not cross any rectangles
-    const distanceFromRect = 10;
+    const distanceFromRect = OBSTACLE_CLEARANCE;
 
     let pointCount = pathArray.length - 1;
     let lastPoint = { x1: pathArray[ pointCount ].x, y1: pathArray[ pointCount ].y };
@@ -928,8 +931,10 @@ function moveLinesAroundRects( pathArray, coords, actionMap ) {
                 let newY = ( verticalDirection1 > 0 ? rect.y - distanceFromRect - randomAdjustment
                                                     : rect.y2 + distanceFromRect + randomAdjustment );
                 pathArray[ i + 1 ] = { x: segment1.x2, y: newY, debug: 'line stopped at rect' };
-                let aroundRectX = ( verticalDirection1 > 0 ? rect.x2 + distanceFromRect + randomAdjustment
-                                                            : rect.x - distanceFromRect - randomAdjustment );
+                // go around whichever vertical edge is nearer (the short way)
+                const goRight = Math.abs( rect.x2 - segment1.x2 ) <= Math.abs( segment1.x2 - rect.x );
+                let aroundRectX = ( goRight ? rect.x2 + distanceFromRect + randomAdjustment
+                                            : rect.x - distanceFromRect - randomAdjustment );
                 pathArray.splice( i + 2, 0, { x: aroundRectX, y: newY, debug: 'line bent toward 1st rect corner' } );
                 newY = ( verticalDirection1 > 0 ? rect.y2 + distanceFromRect + randomAdjustment 
                                                 : rect.y - distanceFromRect - randomAdjustment );
@@ -961,7 +966,10 @@ function moveLinesAroundRects( pathArray, coords, actionMap ) {
                 let newX = ( horizontalDirection1 > 0 ? rect.x - distanceFromRect - randomAdjustment
                                                     : rect.x2 + distanceFromRect + randomAdjustment );
                 pathArray[ i + 1 ] = { x: newX, y: segment1.y2 };
-                let aroundRectY = rect.y - distanceFromRect - randomAdjustment;
+                // go over or under whichever horizontal edge is nearer (the short way)
+                const goAbove = Math.abs( rect.y - segment1.y2 ) <= Math.abs( segment1.y2 - rect.y2 );
+                let aroundRectY = ( goAbove ? rect.y - distanceFromRect - randomAdjustment
+                                            : rect.y2 + distanceFromRect + randomAdjustment );
                 pathArray.splice( i + 2, 0, { x: newX, y: aroundRectY } );
                 newX = ( horizontalDirection1 > 0 ? rect.x2 + distanceFromRect + randomAdjustment
                                                     : rect.x - distanceFromRect - randomAdjustment );

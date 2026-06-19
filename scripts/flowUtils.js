@@ -733,6 +733,168 @@
         return lines.join( "\n" );
     }
 
+    // ---- Orthogonal connector router ----------------------------------------
+
+    // true if an axis-aligned segment passes through a rectangle's interior
+    // (edges/grazing don't count, so routing along a clearance track is allowed)
+    function segmentCrossesRect( ax, ay, bx, by, rect ) {
+        if( ax === bx ) { // vertical
+            if( ax <= rect.x || ax >= rect.x2 ) {
+                return false;
+            }
+            const lo = Math.min( ay, by ), hi = Math.max( ay, by );
+            return lo < rect.y2 && hi > rect.y;
+        }
+        if( ay === by ) { // horizontal
+            if( ay <= rect.y || ay >= rect.y2 ) {
+                return false;
+            }
+            const lo = Math.min( ax, bx ), hi = Math.max( ax, bx );
+            return lo < rect.x2 && hi > rect.x;
+        }
+        return true; // diagonal — treat as blocked (shouldn't occur)
+    }
+
+    function makeMinHeap() {
+        const a = [];
+        const swap = ( i, j ) => { const t = a[ i ]; a[ i ] = a[ j ]; a[ j ] = t; };
+        const up = ( i ) => { while( i > 0 ) { const p = ( i - 1 ) >> 1; if( a[ p ].cost <= a[ i ].cost ) break; swap( p, i ); i = p; } };
+        const down = ( i ) => { const n = a.length; for( ;; ) { let l = 2 * i + 1, r = l + 1, m = i; if( l < n && a[ l ].cost < a[ m ].cost ) m = l; if( r < n && a[ r ].cost < a[ m ].cost ) m = r; if( m === i ) break; swap( m, i ); i = m; } };
+        return {
+            push: ( x ) => { a.push( x ); up( a.length - 1 ); },
+            pop: () => { const top = a[ 0 ]; const last = a.pop(); if( a.length ) { a[ 0 ] = last; down( 0 ); } return top; },
+            get size() { return a.length; },
+        };
+    }
+
+    // routes an orthogonal path from start to end avoiding the obstacle rects, on
+    // a sparse grid built from the endpoints and each obstacle's edges ±clearance.
+    // Dijkstra with a turn penalty prefers straight runs. Returns a point array
+    // (collinear points merged); falls back to an L-route if no grid path exists.
+    function routeOrthogonal( start, end, obstacles, clearance ) {
+        clearance = clearance == null ? 12 : clearance;
+        obstacles = obstacles || [];
+        const xsSet = new Set( [ start.x, end.x ] );
+        const ysSet = new Set( [ start.y, end.y ] );
+        for( const r of obstacles ) {
+            xsSet.add( r.x - clearance ); xsSet.add( r.x2 + clearance );
+            ysSet.add( r.y - clearance ); ysSet.add( r.y2 + clearance );
+        }
+        const xs = [ ...xsSet ].sort( ( a, b ) => a - b );
+        const ys = [ ...ysSet ].sort( ( a, b ) => a - b );
+        const xIndex = new Map( xs.map( ( v, i ) => [ v, i ] ) );
+        const yIndex = new Map( ys.map( ( v, i ) => [ v, i ] ) );
+
+        const blocked = ( ax, ay, bx, by ) => {
+            for( const r of obstacles ) {
+                if( segmentCrossesRect( ax, ay, bx, by, r ) ) return true;
+            }
+            return false;
+        };
+
+        const TURN_PENALTY = 30;
+        const startIx = xIndex.get( start.x ), startIy = yIndex.get( start.y );
+        const endIx = xIndex.get( end.x ), endIy = yIndex.get( end.y );
+
+        const dist = new Map();
+        const prev = new Map();
+        const startState = `${ startIx },${ startIy },s`;
+        dist.set( startState, 0 );
+        const heap = makeMinHeap();
+        heap.push( { ix: startIx, iy: startIy, axis: 's', cost: 0, state: startState } );
+
+        let endState = null;
+        while( heap.size ) {
+            const cur = heap.pop();
+            if( cur.cost > ( dist.get( cur.state ) ?? Infinity ) ) continue;
+            if( cur.ix === endIx && cur.iy === endIy ) { endState = cur.state; break; }
+            const cx = xs[ cur.ix ], cy = ys[ cur.iy ];
+            const moves = [
+                { nix: cur.ix - 1, niy: cur.iy, axis: 'h' },
+                { nix: cur.ix + 1, niy: cur.iy, axis: 'h' },
+                { nix: cur.ix, niy: cur.iy - 1, axis: 'v' },
+                { nix: cur.ix, niy: cur.iy + 1, axis: 'v' },
+            ];
+            for( const m of moves ) {
+                if( m.nix < 0 || m.nix >= xs.length || m.niy < 0 || m.niy >= ys.length ) continue;
+                const nx = xs[ m.nix ], ny = ys[ m.niy ];
+                if( blocked( cx, cy, nx, ny ) ) continue;
+                let cost = cur.cost + Math.abs( nx - cx ) + Math.abs( ny - cy );
+                if( cur.axis !== 's' && cur.axis !== m.axis ) cost += TURN_PENALTY;
+                const state = `${ m.nix },${ m.niy },${ m.axis }`;
+                if( cost < ( dist.get( state ) ?? Infinity ) ) {
+                    dist.set( state, cost );
+                    prev.set( state, cur.state );
+                    heap.push( { ix: m.nix, iy: m.niy, axis: m.axis, cost, state } );
+                }
+            }
+        }
+
+        if( endState === null ) {
+            return [ start, { x: end.x, y: start.y }, end ]; // fallback L-route
+        }
+
+        const points = [];
+        let s = endState;
+        while( s ) {
+            const parts = s.split( ',' );
+            points.push( { x: xs[ +parts[ 0 ] ], y: ys[ +parts[ 1 ] ] } );
+            s = prev.get( s );
+        }
+        points.reverse();
+        return mergeCollinearPoints( points );
+    }
+
+    function mergeCollinearPoints( points ) {
+        if( points.length <= 2 ) return points.slice();
+        const out = [ points[ 0 ] ];
+        for( let i = 1; i < points.length - 1; i++ ) {
+            const a = out[ out.length - 1 ], b = points[ i ], c = points[ i + 1 ];
+            const collinear = ( a.x === b.x && b.x === c.x ) || ( a.y === b.y && b.y === c.y );
+            if( ! collinear ) out.push( b );
+        }
+        out.push( points[ points.length - 1 ] );
+        return out;
+    }
+
+    // point at the halfway distance along a polyline (for label placement)
+    function pathMidpoint( points ) {
+        if( ! points || points.length === 0 ) return { x: 0, y: 0 };
+        if( points.length === 1 ) return points[ 0 ];
+        let total = 0;
+        for( let i = 1; i < points.length; i++ ) {
+            total += Math.abs( points[ i ].x - points[ i - 1 ].x ) + Math.abs( points[ i ].y - points[ i - 1 ].y );
+        }
+        const half = total / 2;
+        let acc = 0;
+        for( let i = 1; i < points.length; i++ ) {
+            const seg = Math.abs( points[ i ].x - points[ i - 1 ].x ) + Math.abs( points[ i ].y - points[ i - 1 ].y );
+            if( acc + seg >= half ) {
+                const t = seg === 0 ? 0 : ( half - acc ) / seg;
+                return {
+                    x: points[ i - 1 ].x + ( points[ i ].x - points[ i - 1 ].x ) * t,
+                    y: points[ i - 1 ].y + ( points[ i ].y - points[ i - 1 ].y ) * t,
+                };
+            }
+            acc += seg;
+        }
+        return points[ points.length - 1 ];
+    }
+
+    // counts how many connectors point at each action (for dynamic sizing)
+    function countIncomingConnectors( actions ) {
+        const counts = new Map();
+        for( const action of actions || [] ) {
+            const transitions = action.Transitions || {};
+            const targets = [];
+            if( transitions.NextAction ) targets.push( transitions.NextAction );
+            for( const c of transitions.Conditions || [] ) if( c.NextAction ) targets.push( c.NextAction );
+            for( const e of transitions.Errors || [] ) if( e.NextAction ) targets.push( e.NextAction );
+            for( const t of targets ) counts.set( t, ( counts.get( t ) || 0 ) + 1 );
+        }
+        return counts;
+    }
+
     return {
         ACTION_TYPE_MAP,
         GPT_SYSTEM_PROMPT,
@@ -752,5 +914,9 @@
         humanizeArn,
         arnNameMap,
         buildMarkdownDoc,
+        segmentCrossesRect,
+        routeOrthogonal,
+        pathMidpoint,
+        countIncomingConnectors,
     };
 } ) );

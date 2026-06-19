@@ -20,6 +20,10 @@ const {
     humanizeArn,
     arnNameMap,
     buildMarkdownDoc,
+    segmentCrossesRect,
+    routeOrthogonal,
+    pathMidpoint,
+    countIncomingConnectors,
 } = require( "../scripts/flowUtils.js" );
 
 test( "ACTION_TYPE_MAP maps known Connect action types to friendly labels", () => {
@@ -341,4 +345,64 @@ test( "getConditionSummary lists operator + operands for each branch condition",
 test( "getConditionSummary is empty when there are no conditions", () => {
     assert.equal( getConditionSummary( { Transitions: { NextAction: "x" } } ), "" );
     assert.equal( getConditionSummary( {} ), "" );
+} );
+
+// helpers for router tests
+const isOrthogonal = ( pts ) => pts.every( ( p, i ) => i === 0 || p.x === pts[ i - 1 ].x || p.y === pts[ i - 1 ].y );
+const pathHitsRect = ( pts, rect ) => pts.some( ( p, i ) => i > 0 && segmentCrossesRect( pts[ i - 1 ].x, pts[ i - 1 ].y, p.x, p.y, rect ) );
+
+test( "segmentCrossesRect detects interior crossings only", () => {
+    const r = { x: 10, y: 10, x2: 30, y2: 30 };
+    assert.equal( segmentCrossesRect( 0, 20, 40, 20, r ), true );   // horizontal through
+    assert.equal( segmentCrossesRect( 20, 0, 20, 40, r ), true );   // vertical through
+    assert.equal( segmentCrossesRect( 0, 5, 40, 5, r ), false );    // above
+    assert.equal( segmentCrossesRect( 0, 10, 40, 10, r ), false );  // along top edge
+    assert.equal( segmentCrossesRect( 0, 50, 40, 50, r ), false );  // below
+} );
+
+test( "routeOrthogonal returns a straight path when unobstructed", () => {
+    const pts = routeOrthogonal( { x: 0, y: 0 }, { x: 100, y: 0 }, [] );
+    assert.ok( isOrthogonal( pts ) );
+    assert.deepEqual( pts[ 0 ], { x: 0, y: 0 } );
+    assert.deepEqual( pts[ pts.length - 1 ], { x: 100, y: 0 } );
+    assert.equal( pts.length, 2 ); // collinear merged
+} );
+
+test( "routeOrthogonal goes around an obstacle without crossing it", () => {
+    const obstacle = { x: 40, y: -20, x2: 60, y2: 20 };
+    const pts = routeOrthogonal( { x: 0, y: 0 }, { x: 100, y: 0 }, [ obstacle ], 10 );
+    assert.ok( isOrthogonal( pts ), "path must be orthogonal" );
+    assert.deepEqual( pts[ 0 ], { x: 0, y: 0 } );
+    assert.deepEqual( pts[ pts.length - 1 ], { x: 100, y: 0 } );
+    assert.equal( pathHitsRect( pts, obstacle ), false, "path must not cross the obstacle" );
+    assert.ok( pts.length > 2, "path must bend around the obstacle" );
+} );
+
+test( "routeOrthogonal clears a stack of obstacles (the lines-through-boxes case)", () => {
+    const boxes = [
+        { x: 40, y: -100, x2: 60, y2: -60 },
+        { x: 40, y: -20, x2: 60, y2: 20 },
+        { x: 40, y: 60, x2: 60, y2: 100 },
+    ];
+    const pts = routeOrthogonal( { x: 50, y: -140 }, { x: 50, y: 140 }, boxes, 10 );
+    assert.ok( isOrthogonal( pts ) );
+    for ( const b of boxes ) {
+        assert.equal( pathHitsRect( pts, b ), false, "must not pass through any box" );
+    }
+} );
+
+test( "pathMidpoint returns the halfway point along the polyline", () => {
+    assert.deepEqual( pathMidpoint( [ { x: 0, y: 0 }, { x: 100, y: 0 } ] ), { x: 50, y: 0 } );
+    const mid = pathMidpoint( [ { x: 0, y: 0 }, { x: 0, y: 100 }, { x: 100, y: 100 } ] );
+    assert.deepEqual( mid, { x: 0, y: 100 } ); // halfway of 200 total is the corner
+} );
+
+test( "countIncomingConnectors tallies all transition targets", () => {
+    const actions = [
+        { Identifier: "a", Transitions: { NextAction: "c", Errors: [ { NextAction: "c" } ] } },
+        { Identifier: "b", Transitions: { Conditions: [ { NextAction: "c" }, { NextAction: "d" } ] } },
+    ];
+    const counts = countIncomingConnectors( actions );
+    assert.equal( counts.get( "c" ), 3 );
+    assert.equal( counts.get( "d" ), 1 );
 } );

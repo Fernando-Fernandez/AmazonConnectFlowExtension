@@ -195,6 +195,27 @@
         return description;
     }
 
+    // summarizes a block's branch conditions (operator + value) so a diagram
+    // element can show what it compares against — e.g. a Check-contact-attributes
+    // block, whose comparison values otherwise appear only on the outgoing arrows
+    function getConditionSummary( action ) {
+        const conditions = action.Transitions?.Conditions;
+        if( ! Array.isArray( conditions ) || conditions.length === 0 ) {
+            return '';
+        }
+        const labels = [];
+        for( const condition of conditions ) {
+            const operator = condition.Condition?.Operator ?? '';
+            const operands = condition.Condition?.Operands;
+            const value = Array.isArray( operands ) ? operands.join( ', ' ) : ( operands ?? '' );
+            const text = `${ operator } ${ value }`.trim();
+            if( text ) {
+                labels.push( text );
+            }
+        }
+        return labels.join( ' | ' );
+    }
+
     function wordWrapTextIntoRows( text, wordWrapLimit ) {
         let wordArray = text.split( " " );
 
@@ -722,6 +743,7 @@
         removePrefixes,
         getDescriptionOfStructure,
         getFullDescription,
+        getConditionSummary,
         wordWrapTextIntoRows,
         buildProviderRequest,
         parseProviderResponse,

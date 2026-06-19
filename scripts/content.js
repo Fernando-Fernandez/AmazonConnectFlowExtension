@@ -217,10 +217,21 @@ function prepareForDiagram( flowDefinitionParam ) {
         // title's full text extent (scrollWidth) rather than its box edge, so a
         // long name that overflows its box isn't covered by the bar.
         let rect = flowTitle.getBoundingClientRect();
+        let top = Math.round( rect.top );
         let titleRight = Math.max( rect.right, rect.left + flowTitle.scrollWidth );
+
+        // append hidden first so we can measure the bar's own width, then clamp
+        // the left so a very long title / narrow window can't push it off-screen
         buttonContainer.setAttribute( "style", BUTTON_BAR_FIXED_STYLE
-            + `top: ${ Math.round( rect.top ) }px; left: ${ Math.round( titleRight + BUTTON_BAR_TITLE_GAP ) }px;` );
+            + `top: ${ top }px; left: 0px; visibility: hidden;` );
         document.body.appendChild( buttonContainer );
+
+        const margin = 8;
+        const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+        const maxLeft = Math.max( margin, viewportWidth - buttonContainer.offsetWidth - margin );
+        const left = Math.min( Math.round( titleRight + BUTTON_BAR_TITLE_GAP ), maxLeft );
+        buttonContainer.setAttribute( "style", BUTTON_BAR_FIXED_STYLE
+            + `top: ${ top }px; left: ${ left }px;` );
     } else {
         buttonContainer.setAttribute( "style", BUTTON_SECTION_STYLE );
         fallbackContainer.insertBefore( buttonContainer, fallbackContainer.firstChild );

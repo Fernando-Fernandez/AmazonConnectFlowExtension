@@ -11,6 +11,7 @@ const {
     removePrefixes,
     getDescriptionOfStructure,
     getFullDescription,
+    getConditionSummary,
     wordWrapTextIntoRows,
     buildProviderRequest,
     parseProviderResponse,
@@ -327,4 +328,17 @@ test( "buildMarkdownDoc omits optional sections when data is absent", () => {
     assert.ok( ! md.includes( "## Elements" ) );
     // dead-end + no-terminal should surface in validation
     assert.ok( md.includes( "## Validation" ) && /\*\*warning:\*\*/.test( md ) );
+} );
+
+test( "getConditionSummary lists operator + operands for each branch condition", () => {
+    const action = { Transitions: { Conditions: [
+        { Condition: { Operator: "Equals", Operands: [ "Sales" ] }, NextAction: "x" },
+        { Condition: { Operator: "Equals", Operands: [ "Support" ] }, NextAction: "y" },
+    ] } };
+    assert.equal( getConditionSummary( action ), "Equals Sales | Equals Support" );
+} );
+
+test( "getConditionSummary is empty when there are no conditions", () => {
+    assert.equal( getConditionSummary( { Transitions: { NextAction: "x" } } ), "" );
+    assert.equal( getConditionSummary( {} ), "" );
 } );

@@ -367,6 +367,13 @@ function setFlow( flowDefinition, displayType ) {
         }
 
         let description = action.elementDescription;
+        // surface branch comparison values (e.g. Check contact attributes) inside
+        // the element; " | " is the word-wrap line-break marker, so each lands on
+        // its own row in the rectangle
+        let conditionSummary = getConditionSummary( action );
+        if( conditionSummary ) {
+            description += ' | ' + conditionSummary;
+        }
         let type = action.typeDescription;
 
         let x = action.position.x * SPACE_INCREASE_FACTOR;

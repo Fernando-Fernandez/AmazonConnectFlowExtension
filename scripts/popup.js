@@ -600,6 +600,14 @@ function laneOffset( index, total ) {
     return ( index - ( ( total || 1 ) - 1 ) / 2 ) * LANE_SPACING;
 }
 
+// centered offset for the `running`-th connector on a side, assigning lanes in
+// middle-first order (the first connector gets the centre lane, then the edges)
+function laneOffsetFor( running, total ) {
+    const order = laneAssignmentOrder( total || 1 );
+    const laneIndex = running < order.length ? order[ running ] : running;
+    return laneOffset( laneIndex, total );
+}
+
 function dedupePoints( points ) {
     const out = [];
     for( const p of points ) {
@@ -622,14 +630,14 @@ function drawConnector( srcRect, tgtRect, lineText, lineColor, textColor, obstac
     if( targetToRight ) {
         // lanes centered on the body's vertical middle (1 connector → centered)
         const midY = ( srcRect.y + HEADER_HEIGHT + srcRect.y2 ) / 2;
-        const ey = clampToEdge( midY + laneOffset( srcRect.outgoingRight++, srcRect.outgoingRightTotal ),
+        const ey = clampToEdge( midY + laneOffsetFor( srcRect.outgoingRight++, srcRect.outgoingRightTotal ),
             srcRect.y + HEADER_HEIGHT + 5, srcRect.y2 - 5 );
         exitPoint = { x: srcRect.x2, y: ey };
         routeStart = { x: srcRect.x2 + OBSTACLE_CLEARANCE, y: ey };
     } else {
         // lanes centered on the element's horizontal middle
         const midX = ( srcRect.x + srcRect.x2 ) / 2;
-        const ex = clampToEdge( midX + laneOffset( srcRect.outgoingBottom++, srcRect.outgoingBottomTotal ),
+        const ex = clampToEdge( midX + laneOffsetFor( srcRect.outgoingBottom++, srcRect.outgoingBottomTotal ),
             srcRect.x + 5, srcRect.x2 - 5 );
         exitPoint = { x: ex, y: srcRect.y2 };
         routeStart = { x: ex, y: srcRect.y2 + OBSTACLE_CLEARANCE };
@@ -638,13 +646,13 @@ function drawConnector( srcRect, tgtRect, lineText, lineColor, textColor, obstac
     let entryPoint, routeEnd;
     if( targetToRight ) {
         const midY = ( tgtRect.y + HEADER_HEIGHT + tgtRect.y2 ) / 2;
-        const ny = clampToEdge( midY + laneOffset( tgtRect.incomingLeft++, tgtRect.incomingLeftTotal ),
+        const ny = clampToEdge( midY + laneOffsetFor( tgtRect.incomingLeft++, tgtRect.incomingLeftTotal ),
             tgtRect.y + HEADER_HEIGHT + 5, tgtRect.y2 - 5 );
         entryPoint = { x: tgtRect.x, y: ny };
         routeEnd = { x: tgtRect.x - OBSTACLE_CLEARANCE, y: ny };
     } else {
         const midX = ( tgtRect.x + tgtRect.x2 ) / 2;
-        const nx = clampToEdge( midX + laneOffset( tgtRect.incomingTop++, tgtRect.incomingTopTotal ),
+        const nx = clampToEdge( midX + laneOffsetFor( tgtRect.incomingTop++, tgtRect.incomingTopTotal ),
             tgtRect.x + 5, tgtRect.x2 - 5 );
         entryPoint = { x: nx, y: tgtRect.y };
         routeEnd = { x: nx, y: tgtRect.y - OBSTACLE_CLEARANCE };
@@ -663,7 +671,7 @@ function drawConnector( srcRect, tgtRect, lineText, lineColor, textColor, obstac
     g.appendChild( polyline );
 
     if( lineText ) {
-        const mid = pathMidpoint( points );
+        const mid = pickLabelPoint( points, obstacles );
         const textElement = getNewText( mid.x, mid.y );
         textElement.setAttribute( "class", "smallText" );
         textElement.setAttribute( "stroke", textColor );

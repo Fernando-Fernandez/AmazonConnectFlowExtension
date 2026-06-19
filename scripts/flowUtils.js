@@ -895,6 +895,51 @@
         return counts;
     }
 
+    // order in which to fill `n` evenly-spaced lanes: the middle lane first, then
+    // the far edges, then working inward, alternating right/left. order[k] is the
+    // lane index (0..n-1, left→right) for the k-th connector, so the first/primary
+    // connector takes the centre lane. e.g. n=5 → [2,4,0,3,1].
+    function laneAssignmentOrder( n ) {
+        if( n <= 0 ) return [];
+        const mid = Math.floor( ( n - 1 ) / 2 );
+        const order = [ mid ];
+        const maxDist = Math.max( mid, n - 1 - mid );
+        for( let d = maxDist; d >= 1; d-- ) {
+            if( mid + d <= n - 1 ) order.push( mid + d );
+            if( mid - d >= 0 ) order.push( mid - d );
+        }
+        return order;
+    }
+
+    // distance from a point to the nearest obstacle rectangle (0 if inside one)
+    function rectClearanceAt( x, y, obstacles ) {
+        let min = Infinity;
+        for( const r of obstacles || [] ) {
+            const dx = Math.max( r.x - x, 0, x - r.x2 );
+            const dy = Math.max( r.y - y, 0, y - r.y2 );
+            min = Math.min( min, Math.hypot( dx, dy ) );
+        }
+        return min;
+    }
+
+    // picks where to put a connector's label: the midpoint of the path segment
+    // with the most clearance from elements (so the label sits in open space and
+    // doesn't overwrite another element), breaking ties by segment length
+    function pickLabelPoint( points, obstacles ) {
+        if( ! points || points.length === 0 ) return { x: 0, y: 0 };
+        if( points.length === 1 ) return points[ 0 ];
+        let best = null, bestScore = -Infinity;
+        for( let i = 1; i < points.length; i++ ) {
+            const a = points[ i - 1 ], b = points[ i ];
+            const mid = { x: ( a.x + b.x ) / 2, y: ( a.y + b.y ) / 2 };
+            const len = Math.abs( b.x - a.x ) + Math.abs( b.y - a.y );
+            const clear = rectClearanceAt( mid.x, mid.y, obstacles );
+            const score = clear * 1000 + len; // clearance dominates, length breaks ties
+            if( score > bestScore ) { bestScore = score; best = mid; }
+        }
+        return best;
+    }
+
     return {
         ACTION_TYPE_MAP,
         GPT_SYSTEM_PROMPT,
@@ -918,5 +963,7 @@
         routeOrthogonal,
         pathMidpoint,
         countIncomingConnectors,
+        laneAssignmentOrder,
+        pickLabelPoint,
     };
 } ) );

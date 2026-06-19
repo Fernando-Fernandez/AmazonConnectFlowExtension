@@ -24,6 +24,8 @@ const {
     routeOrthogonal,
     pathMidpoint,
     countIncomingConnectors,
+    laneAssignmentOrder,
+    pickLabelPoint,
 } = require( "../scripts/flowUtils.js" );
 
 test( "ACTION_TYPE_MAP maps known Connect action types to friendly labels", () => {
@@ -405,4 +407,20 @@ test( "countIncomingConnectors tallies all transition targets", () => {
     const counts = countIncomingConnectors( actions );
     assert.equal( counts.get( "c" ), 3 );
     assert.equal( counts.get( "d" ), 1 );
+} );
+
+test( "laneAssignmentOrder fills the middle lane first, then edges inward (n=5)", () => {
+    assert.deepEqual( laneAssignmentOrder( 5 ), [ 2, 4, 0, 3, 1 ] ); // matches the requested ordering
+    assert.deepEqual( laneAssignmentOrder( 1 ), [ 0 ] );             // single connector → centre
+    assert.deepEqual( laneAssignmentOrder( 3 ), [ 1, 2, 0 ] );
+    assert.equal( laneAssignmentOrder( 0 ).length, 0 );
+} );
+
+test( "pickLabelPoint puts the label in open space, not over an element", () => {
+    // a path whose first segment runs in a clear gap and second hugs an element
+    const elementOnRight = { x: 100, y: -50, x2: 200, y2: 50 };
+    const path = [ { x: 50, y: -50 }, { x: 50, y: 50 }, { x: 100, y: 50 } ];
+    const pt = pickLabelPoint( path, [ elementOnRight ] );
+    // the clear vertical segment midpoint (50,0) wins over the segment touching the element
+    assert.deepEqual( pt, { x: 50, y: 0 } );
 } );

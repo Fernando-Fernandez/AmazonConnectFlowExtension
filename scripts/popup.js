@@ -2,6 +2,7 @@
 const SPACE_INCREASE_FACTOR = 1.25; // from 1.2
 const RECT_PADDING = 0;
 const MAX_RECT_WIDTH = 220;
+const ELEMENT_CORNER_RADIUS = 6; // outer-corner rounding for flow elements
 const FONT_WIDTH = 6;
 const HEADER_FONT_WIDTH = 9;
 const WORD_WRAP_LIMIT = Number( MAX_RECT_WIDTH / FONT_WIDTH ) - 1;
@@ -385,10 +386,9 @@ function setFlow( flowDefinition, displayType ) {
         minX = Math.min( x, minX );
         minY = Math.min( y, minY );
 
-        // create rectangles for headers of each flow element
-        let headerRect = getNewRect( x, y );
-        headerRect.setAttribute( "height", HEADER_HEIGHT );
-        headerRect.setAttribute( "class", "headerRect" );
+        // header: round only the top corners so it joins the body seamlessly
+        let headerRect = getNewRoundedRect( x, y, HEADER_HEIGHT,
+            { tl: ELEMENT_CORNER_RADIUS, tr: ELEMENT_CORNER_RADIUS, br: 0, bl: 0 }, "headerRect" );
         headerRect.setAttribute( "identifier", action.Identifier );
 
         // adjust header text to fit header rectangle
@@ -400,8 +400,6 @@ function setFlow( flowDefinition, displayType ) {
 
         // position next rectangle below header
         let descriptionRectY = y + HEADER_HEIGHT;
-
-        let rect = getNewRect( x, descriptionRectY );
 
         let text = getNewText( x, descriptionRectY );
 
@@ -422,7 +420,9 @@ function setFlow( flowDefinition, displayType ) {
 
         // set rect height to fit the word wrapped text
         let rectHeight = Math.max( textRows * FONT_HEIGHT + 7, 20 );
-        rect.setAttribute( "height", rectHeight );
+        // body: round only the bottom corners
+        let rect = getNewRoundedRect( x, descriptionRectY, rectHeight,
+            { tl: 0, tr: 0, br: ELEMENT_CORNER_RADIUS, bl: ELEMENT_CORNER_RADIUS }, "rect" );
         rect.setAttribute( "identifier", action.Identifier );
 
         // store coordinates
@@ -997,13 +997,32 @@ function moveLinesAroundRects( pathArray, coords, actionMap ) {
     return pathArray;
 }
 
-function getNewRect( x, y ) {
-    let rect = document.createElementNS( SVG_NAMESPACE_URI, "rect" );
-    rect.setAttribute( "x", x + RECT_PADDING );
-    rect.setAttribute( "y", y + RECT_PADDING );
-    rect.setAttribute( "class", "rect" );
-    rect.setAttribute( "width", MAX_RECT_WIDTH - RECT_PADDING );
-    return rect;
+// builds an SVG path for a rectangle that rounds only the requested corners
+// (radii in corners.{tl,tr,br,bl}); a 0 radius draws a square corner. This lets
+// the header round its top corners and the body its bottom corners so the two
+// rects meet on a straight seam.
+function getRoundedRectPath( x, y, width, height, corners ) {
+    const tl = corners.tl || 0, tr = corners.tr || 0, br = corners.br || 0, bl = corners.bl || 0;
+    const x2 = x + width, y2 = y + height;
+    let d = `M ${ x + tl } ${ y }`;
+    d += ` L ${ x2 - tr } ${ y }`;
+    if( tr ) { d += ` A ${ tr } ${ tr } 0 0 1 ${ x2 } ${ y + tr }`; }
+    d += ` L ${ x2 } ${ y2 - br }`;
+    if( br ) { d += ` A ${ br } ${ br } 0 0 1 ${ x2 - br } ${ y2 }`; }
+    d += ` L ${ x + bl } ${ y2 }`;
+    if( bl ) { d += ` A ${ bl } ${ bl } 0 0 1 ${ x } ${ y2 - bl }`; }
+    d += ` L ${ x } ${ y + tl }`;
+    if( tl ) { d += ` A ${ tl } ${ tl } 0 0 1 ${ x + tl } ${ y }`; }
+    d += ` Z`;
+    return d;
+}
+
+function getNewRoundedRect( x, y, height, corners, className ) {
+    let path = document.createElementNS( SVG_NAMESPACE_URI, "path" );
+    path.setAttribute( "d", getRoundedRectPath( x + RECT_PADDING, y + RECT_PADDING,
+        MAX_RECT_WIDTH - RECT_PADDING, height, corners ) );
+    path.setAttribute( "class", className );
+    return path;
 }
 
 function getNewText( x, y ) {

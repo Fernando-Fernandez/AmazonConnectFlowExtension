@@ -489,38 +489,52 @@ function setFlow( flowDefinition, displayType ) {
         .map( a => a.rectangle )
         .filter( r => r && r.x != undefined );
 
+    // collect every connector first so lanes can be centered per side
+    const connectors = [];
     for( const [ key, action ] of actionMap ) {
-        const srcRectangle = action.rectangle;
-        if( ! srcRectangle ) {
+        const srcRect = action.rectangle;
+        if( ! srcRect ) {
             continue;
         }
         const nextId = action.Transitions?.NextAction;
         let nextIdDrawn = false;
-
-        // condition / error branches
         for( const v of action.transitionArray ) {
-            const tgtRectangle = actionMap.get( v.NextAction )?.rectangle;
-            if( ! tgtRectangle ) {
+            const tgtRect = actionMap.get( v.NextAction )?.rectangle;
+            if( ! tgtRect ) {
                 continue;
             }
             const isSuccess = ( v.NextAction == nextId );
-            const lineColor = isSuccess ? SUCCESS_LINE_COLOR
-                : ( v.Type === "Error" ? ERROR_LINE_COLOR : NORMAL_LINE_COLOR );
-            const textColor = isSuccess ? SUCCESS_TEXT_COLOR
-                : ( v.Type === "Error" ? ERROR_TEXT_COLOR : NORMAL_TEXT_COLOR );
-            drawConnector( srcRectangle, tgtRectangle, v.Text, lineColor, textColor, obstacles, flowSvg );
+            connectors.push( { srcRect, tgtRect, text: v.Text, isSuccess, type: v.Type } );
             if( isSuccess ) {
                 nextIdDrawn = true;
             }
         }
-
-        // default ("success") path, if not already drawn as a condition target
         if( nextId && ! nextIdDrawn ) {
-            const tgtRectangle = actionMap.get( nextId )?.rectangle;
-            if( tgtRectangle ) {
-                drawConnector( srcRectangle, tgtRectangle, "", SUCCESS_LINE_COLOR, SUCCESS_TEXT_COLOR, obstacles, flowSvg );
+            const tgtRect = actionMap.get( nextId )?.rectangle;
+            if( tgtRect ) {
+                connectors.push( { srcRect, tgtRect, text: "", isSuccess: true, type: null } );
             }
         }
+    }
+
+    // tally per-side counts so each side's lanes can be centered on the element
+    for( const c of connectors ) {
+        const toRight = c.tgtRect.x >= c.srcRect.x2 - 20;
+        if( toRight ) {
+            c.srcRect.outgoingRightTotal = ( c.srcRect.outgoingRightTotal || 0 ) + 1;
+            c.tgtRect.incomingLeftTotal = ( c.tgtRect.incomingLeftTotal || 0 ) + 1;
+        } else {
+            c.srcRect.outgoingBottomTotal = ( c.srcRect.outgoingBottomTotal || 0 ) + 1;
+            c.tgtRect.incomingTopTotal = ( c.tgtRect.incomingTopTotal || 0 ) + 1;
+        }
+    }
+
+    for( const c of connectors ) {
+        const lineColor = c.isSuccess ? SUCCESS_LINE_COLOR
+            : ( c.type === "Error" ? ERROR_LINE_COLOR : NORMAL_LINE_COLOR );
+        const textColor = c.isSuccess ? SUCCESS_TEXT_COLOR
+            : ( c.type === "Error" ? ERROR_TEXT_COLOR : NORMAL_TEXT_COLOR );
+        drawConnector( c.srcRect, c.tgtRect, c.text, lineColor, textColor, obstacles, flowSvg );
     }
 
     // capture the rendered diagram so Markdown export can embed it
@@ -580,6 +594,12 @@ function clampToEdge( value, lo, hi ) {
     return Math.max( lo, Math.min( hi, value ) );
 }
 
+// centered offset for lane `index` of `total` lanes: a single connector lands
+// dead-center (offset 0), the rest fan out symmetrically around the center
+function laneOffset( index, total ) {
+    return ( index - ( ( total || 1 ) - 1 ) / 2 ) * LANE_SPACING;
+}
+
 function dedupePoints( points ) {
     const out = [];
     for( const p of points ) {
@@ -600,14 +620,16 @@ function drawConnector( srcRect, tgtRect, lineText, lineColor, textColor, obstac
 
     let exitPoint, routeStart;
     if( targetToRight ) {
-        const lane = srcRect.outgoingRight++;
-        const ey = clampToEdge( srcRect.y + HEADER_HEIGHT + LANE_EDGE_PAD + lane * LANE_SPACING,
-            srcRect.y + 5, srcRect.y2 - 5 );
+        // lanes centered on the body's vertical middle (1 connector → centered)
+        const midY = ( srcRect.y + HEADER_HEIGHT + srcRect.y2 ) / 2;
+        const ey = clampToEdge( midY + laneOffset( srcRect.outgoingRight++, srcRect.outgoingRightTotal ),
+            srcRect.y + HEADER_HEIGHT + 5, srcRect.y2 - 5 );
         exitPoint = { x: srcRect.x2, y: ey };
         routeStart = { x: srcRect.x2 + OBSTACLE_CLEARANCE, y: ey };
     } else {
-        const lane = srcRect.outgoingBottom++;
-        const ex = clampToEdge( srcRect.x + LANE_EDGE_PAD + lane * LANE_SPACING,
+        // lanes centered on the element's horizontal middle
+        const midX = ( srcRect.x + srcRect.x2 ) / 2;
+        const ex = clampToEdge( midX + laneOffset( srcRect.outgoingBottom++, srcRect.outgoingBottomTotal ),
             srcRect.x + 5, srcRect.x2 - 5 );
         exitPoint = { x: ex, y: srcRect.y2 };
         routeStart = { x: ex, y: srcRect.y2 + OBSTACLE_CLEARANCE };
@@ -615,14 +637,14 @@ function drawConnector( srcRect, tgtRect, lineText, lineColor, textColor, obstac
 
     let entryPoint, routeEnd;
     if( targetToRight ) {
-        const lane = tgtRect.incomingLeft++;
-        const ny = clampToEdge( tgtRect.y + HEADER_HEIGHT + LANE_EDGE_PAD + lane * LANE_SPACING,
-            tgtRect.y + 5, tgtRect.y2 - 5 );
+        const midY = ( tgtRect.y + HEADER_HEIGHT + tgtRect.y2 ) / 2;
+        const ny = clampToEdge( midY + laneOffset( tgtRect.incomingLeft++, tgtRect.incomingLeftTotal ),
+            tgtRect.y + HEADER_HEIGHT + 5, tgtRect.y2 - 5 );
         entryPoint = { x: tgtRect.x, y: ny };
         routeEnd = { x: tgtRect.x - OBSTACLE_CLEARANCE, y: ny };
     } else {
-        const lane = tgtRect.incomingTop++;
-        const nx = clampToEdge( tgtRect.x + LANE_EDGE_PAD + lane * LANE_SPACING,
+        const midX = ( tgtRect.x + tgtRect.x2 ) / 2;
+        const nx = clampToEdge( midX + laneOffset( tgtRect.incomingTop++, tgtRect.incomingTopTotal ),
             tgtRect.x + 5, tgtRect.x2 - 5 );
         entryPoint = { x: nx, y: tgtRect.y };
         routeEnd = { x: nx, y: tgtRect.y - OBSTACLE_CLEARANCE };

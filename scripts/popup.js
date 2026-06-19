@@ -600,12 +600,47 @@ function laneOffset( index, total ) {
     return ( index - ( ( total || 1 ) - 1 ) / 2 ) * LANE_SPACING;
 }
 
-// centered offset for the `running`-th connector on a side, assigning lanes in
-// middle-first order (the first connector gets the centre lane, then the edges)
-function laneOffsetFor( running, total ) {
-    const order = laneAssignmentOrder( total || 1 );
-    const laneIndex = running < order.length ? order[ running ] : running;
-    return laneOffset( laneIndex, total );
+function segmentBlocked( a, b, obstacles ) {
+    for( const r of obstacles ) {
+        if( segmentCrossesRect( a.x, a.y, b.x, b.y, r ) ) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// builds a clean orthogonal route that bends in a single channel in the gap
+// between source and target — a vertical channel for a rightward connector, a
+// horizontal one for a downward connector — positioned by the source lane so a
+// lone connector bends mid-gap and several fan out middle-first. Returns the
+// points if no segment crosses an element, otherwise null (caller routes around).
+function tryChannelRoute( exitPoint, entryPoint, srcRect, tgtRect, targetToRight, channel, obstacles ) {
+    const frac = ( channel.idx + 1 ) / ( channel.total + 1 );
+    let pts;
+    if( targetToRight ) {
+        const gapLeft = srcRect.x2 + OBSTACLE_CLEARANCE;
+        const gapRight = tgtRect.x - OBSTACLE_CLEARANCE;
+        if( gapRight <= gapLeft ) {
+            return null;
+        }
+        const cx = Math.round( gapLeft + frac * ( gapRight - gapLeft ) );
+        pts = [ exitPoint, { x: cx, y: exitPoint.y }, { x: cx, y: entryPoint.y }, entryPoint ];
+    } else {
+        const gapTop = srcRect.y2 + OBSTACLE_CLEARANCE;
+        const gapBottom = tgtRect.y - OBSTACLE_CLEARANCE;
+        if( gapBottom <= gapTop ) {
+            return null;
+        }
+        const cy = Math.round( gapTop + frac * ( gapBottom - gapTop ) );
+        pts = [ exitPoint, { x: exitPoint.x, y: cy }, { x: entryPoint.x, y: cy }, entryPoint ];
+    }
+    pts = dedupePoints( pts );
+    for( let i = 1; i < pts.length; i++ ) {
+        if( segmentBlocked( pts[ i - 1 ], pts[ i ], obstacles ) ) {
+            return null;
+        }
+    }
+    return pts;
 }
 
 function dedupePoints( points ) {
@@ -626,40 +661,51 @@ function dedupePoints( points ) {
 function drawConnector( srcRect, tgtRect, lineText, lineColor, textColor, obstacles, flowSvg ) {
     const targetToRight = tgtRect.x >= srcRect.x2 - 20;
 
-    let exitPoint, routeStart;
+    // exit on the source's bottom or right side; lane chosen middle-first
+    let exitPoint, routeStart, channel;
     if( targetToRight ) {
-        // lanes centered on the body's vertical middle (1 connector → centered)
+        const total = srcRect.outgoingRightTotal || 1;
+        const idx = laneAssignmentOrder( total )[ srcRect.outgoingRight++ ] ?? 0;
         const midY = ( srcRect.y + HEADER_HEIGHT + srcRect.y2 ) / 2;
-        const ey = clampToEdge( midY + laneOffsetFor( srcRect.outgoingRight++, srcRect.outgoingRightTotal ),
-            srcRect.y + HEADER_HEIGHT + 5, srcRect.y2 - 5 );
+        const ey = clampToEdge( midY + laneOffset( idx, total ), srcRect.y + HEADER_HEIGHT + 5, srcRect.y2 - 5 );
         exitPoint = { x: srcRect.x2, y: ey };
         routeStart = { x: srcRect.x2 + OBSTACLE_CLEARANCE, y: ey };
+        channel = { idx, total };
     } else {
-        // lanes centered on the element's horizontal middle
+        const total = srcRect.outgoingBottomTotal || 1;
+        const idx = laneAssignmentOrder( total )[ srcRect.outgoingBottom++ ] ?? 0;
         const midX = ( srcRect.x + srcRect.x2 ) / 2;
-        const ex = clampToEdge( midX + laneOffsetFor( srcRect.outgoingBottom++, srcRect.outgoingBottomTotal ),
-            srcRect.x + 5, srcRect.x2 - 5 );
+        const ex = clampToEdge( midX + laneOffset( idx, total ), srcRect.x + 5, srcRect.x2 - 5 );
         exitPoint = { x: ex, y: srcRect.y2 };
         routeStart = { x: ex, y: srcRect.y2 + OBSTACLE_CLEARANCE };
+        channel = { idx, total };
     }
 
     let entryPoint, routeEnd;
     if( targetToRight ) {
+        const total = tgtRect.incomingLeftTotal || 1;
+        const idx = laneAssignmentOrder( total )[ tgtRect.incomingLeft++ ] ?? 0;
         const midY = ( tgtRect.y + HEADER_HEIGHT + tgtRect.y2 ) / 2;
-        const ny = clampToEdge( midY + laneOffsetFor( tgtRect.incomingLeft++, tgtRect.incomingLeftTotal ),
-            tgtRect.y + HEADER_HEIGHT + 5, tgtRect.y2 - 5 );
+        const ny = clampToEdge( midY + laneOffset( idx, total ), tgtRect.y + HEADER_HEIGHT + 5, tgtRect.y2 - 5 );
         entryPoint = { x: tgtRect.x, y: ny };
         routeEnd = { x: tgtRect.x - OBSTACLE_CLEARANCE, y: ny };
     } else {
+        const total = tgtRect.incomingTopTotal || 1;
+        const idx = laneAssignmentOrder( total )[ tgtRect.incomingTop++ ] ?? 0;
         const midX = ( tgtRect.x + tgtRect.x2 ) / 2;
-        const nx = clampToEdge( midX + laneOffsetFor( tgtRect.incomingTop++, tgtRect.incomingTopTotal ),
-            tgtRect.x + 5, tgtRect.x2 - 5 );
+        const nx = clampToEdge( midX + laneOffset( idx, total ), tgtRect.x + 5, tgtRect.x2 - 5 );
         entryPoint = { x: nx, y: tgtRect.y };
         routeEnd = { x: nx, y: tgtRect.y - OBSTACLE_CLEARANCE };
     }
 
-    const route = routeOrthogonal( routeStart, routeEnd, obstacles, OBSTACLE_CLEARANCE );
-    const points = dedupePoints( [ exitPoint, ...route, entryPoint ] );
+    // prefer a clean route that bends in a channel placed in the gap (middle of
+    // the gap for a lone connector, fanned out middle-first for several); fall
+    // back to the obstacle-avoiding router when that channel is blocked
+    let points = tryChannelRoute( exitPoint, entryPoint, srcRect, tgtRect, targetToRight, channel, obstacles );
+    if( ! points ) {
+        const route = routeOrthogonal( routeStart, routeEnd, obstacles, OBSTACLE_CLEARANCE );
+        points = dedupePoints( [ exitPoint, ...route, entryPoint ] );
+    }
 
     const polyline = document.createElementNS( SVG_NAMESPACE_URI, "polyline" );
     polyline.setAttribute( "points", points.map( p => `${ Math.round( p.x ) },${ Math.round( p.y ) }` ).join( " " ) );

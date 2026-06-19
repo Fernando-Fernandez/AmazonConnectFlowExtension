@@ -213,10 +213,13 @@ function prepareForDiagram( flowDefinitionParam ) {
     buttonContainer.appendChild( viewDefinitionInnerButton );
     if( flowTitle ) {
         // place the bar to the right of the title, aligned to its top, and fixed
-        // above the iframe so it stays visible while the diagram is open
+        // above the iframe so it stays visible while the diagram is open. Use the
+        // title's full text extent (scrollWidth) rather than its box edge, so a
+        // long name that overflows its box isn't covered by the bar.
         let rect = flowTitle.getBoundingClientRect();
+        let titleRight = Math.max( rect.right, rect.left + flowTitle.scrollWidth );
         buttonContainer.setAttribute( "style", BUTTON_BAR_FIXED_STYLE
-            + `top: ${ Math.round( rect.top ) }px; left: ${ Math.round( rect.right + BUTTON_BAR_TITLE_GAP ) }px;` );
+            + `top: ${ Math.round( rect.top ) }px; left: ${ Math.round( titleRight + BUTTON_BAR_TITLE_GAP ) }px;` );
         document.body.appendChild( buttonContainer );
     } else {
         buttonContainer.setAttribute( "style", BUTTON_SECTION_STYLE );

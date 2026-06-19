@@ -23,12 +23,11 @@ const OFFSET_DUPLICATE_LINE_Y = 10;
 const OFFSET_TEXT_TO_LINE_Y = -5;
 const OFFSET_FACTOR_PER_REPEATED_LINE = 12;
 const MIN_DISTANCE_BETWEEN_RECTS = MAX_RECT_WIDTH + 10;
-const TOP = "top", BOTTOM = "bottom", LEFT = "left", RIGHT = "right";
-// deterministic spread for lines routing around the same rectangle; reset per
-// render in setFlow. Replaces a former Math.random() jitter so diagrams are
-// stable across re-renders while still keeping overlapping lines apart.
-const ROUTING_OFFSET_STEP = 2, ROUTING_OFFSET_BUCKETS = 8;
-let lineRoutingOffset = 0;
+// orthogonal connector routing
+const OBSTACLE_CLEARANCE = 14;   // gap a connector keeps from element rectangles
+const LANE_SPACING = 14;         // spacing between parallel connectors on one side
+const LANE_EDGE_PAD = 14;        // offset of the first lane from the element corner
+const MAX_BODY_HEIGHT = 220;     // cap on element growth to seat incoming lanes
 // ACTION_TYPE_MAP and the pure description/word-wrap/payload helpers are
 // provided by scripts/flowUtils.js, loaded before this script in popup.html.
 // chrome.storage keys: the selected provider, plus a per-provider key and model
@@ -361,8 +360,10 @@ function setFlow( flowDefinition, displayType ) {
     }
 
     // create rectangles for each flow element
+    // count incoming connectors per element so a narrow element can grow to seat them
+    let incomingCounts = countIncomingConnectors( actionArray );
     let minX = 9999999, minY = 9999999, maxX = 0, maxY = 0;
-    for( const [ identifier, action ] of actionMap ) { 
+    for( const [ identifier, action ] of actionMap ) {
         if( action.position?.x == undefined ) {
             continue;
         }
@@ -418,8 +419,12 @@ function setFlow( flowDefinition, displayType ) {
             }
         }
 
-        // set rect height to fit the word wrapped text
+        // set rect height to fit the word wrapped text, and grow it (capped) so
+        // incoming connectors entering the left edge have room to fan out
         let rectHeight = Math.max( textRows * FONT_HEIGHT + 7, 20 );
+        const incoming = incomingCounts.get( action.Identifier ) || 0;
+        const lanesHeight = LANE_EDGE_PAD + incoming * LANE_SPACING;
+        rectHeight = Math.max( rectHeight, Math.min( lanesHeight, MAX_BODY_HEIGHT ) );
         // body: round only the bottom corners
         let rect = getNewRoundedRect( x, descriptionRectY, rectHeight,
             { tl: 0, tr: 0, br: ELEMENT_CORNER_RADIUS, bl: ELEMENT_CORNER_RADIUS }, "rect" );
@@ -478,100 +483,58 @@ function setFlow( flowDefinition, displayType ) {
         flowSvg.appendChild( description );
     }
 
-    // draw transitions/links between elements
-    // reset the routing offset so the same flow renders identically each time
-    lineRoutingOffset = 0;
+    // draw transitions/links between elements with the orthogonal router. Every
+    // element rectangle is an obstacle the connectors route around.
+    const obstacles = [ ...actionMap.values() ]
+        .map( a => a.rectangle )
+        .filter( r => r && r.x != undefined );
+
+    // collect every connector first so lanes can be centered per side
+    const connectors = [];
     for( const [ key, action ] of actionMap ) {
-        // let id = action.Identifier;
-        let nextId = action.Transitions?.NextAction;
-        let nextIdLineAlreadyDrawn = false;
-
-        // get coordinates from source element
-        let srcRectangle = action.rectangle;
-
-        let transitionArray = action.transitionArray;
-
-        // draw lines for errors if any
-        transitionArray.forEach( v => {
-            let lineText = v.Text;
-
-            let defaultLineColor = ( v.Type === "Error" ? ERROR_LINE_COLOR : NORMAL_LINE_COLOR );
-            let lineColor = ( v.NextAction != nextId ? defaultLineColor : SUCCESS_LINE_COLOR );
-
-            let defaultTextColor = ( v.Type === "Error" ? ERROR_TEXT_COLOR : NORMAL_TEXT_COLOR );
-            let textColor = ( v.NextAction != nextId ? defaultTextColor : SUCCESS_TEXT_COLOR );
-
-            let tgtRectangle = actionMap.get( v.NextAction )?.rectangle;
-
-            // get start and ending coordinates of the lines that should link the rectangles
-            let coords = getCoordinatesBetweenRects( srcRectangle, tgtRectangle );
-            let line = getNewPolyLineWithCoordinates( coords, actionMap );
-            line.setAttribute( "stroke", lineColor );
-
-            nextIdLineAlreadyDrawn = ( v.NextAction == nextId );
-
-            // // set text to middle point of the line
-            // let textPositionX = coords.textPositionX;
-            // // if text is overwriting the rectangle, move it to the left
-            // if( coords.x2 - coords.textPositionX < 40 
-            //         && Math.abs( coords.y2 - coords.y1 ) > 10 ) {
-            //     textPositionX = coords.textPositionX - 40;
-            // }
-            // let textPositionY = coords.textPositionY + 13;
-
-            // add text to the error line
-            let textElement = getNewText( coords.textPositionX, coords.textPositionY );
-            textElement.setAttribute( "class", "smallText" );
-            textElement.setAttribute( "stroke", textColor );
-            textElement.setAttribute( "fill", textColor );
-
-            let g = document.createElementNS( SVG_NAMESPACE_URI, "g" );
-            g.appendChild( line );
-            g.appendChild( textElement );
-            g.setAttribute( "class", "polyline" );
-            flowSvg.appendChild( g );
-
-            // word wrap condition text if line is too short
-            // and there is not enough vertical space
-            let textLimit = LINE_WORD_WRAP_LIMIT;
-            if( Math.abs( coords.x2 - coords.x1 ) <= LINE_WORD_WRAP_LIMIT
-                    && Math.abs( coords.y2 - coords.y1 ) <= LINE_WORD_WRAP_LIMIT ) {
-                textLimit = coords.xDistanceInLetters;
-            }
-            let rows = wordWrapTextIntoRows( lineText, textLimit );
-
-            // create tspans for each row
-            for( let i = 0; i < rows.length; i++ ) {
-                let currentRow = rows[ i ];
-                // create tspan
-                const textRowY = i * FONT_HEIGHT + coords.textPositionY + OFFSET_TEXT_TO_LINE_Y;
-                let tspan = getNewTspan( coords.textPositionX, textRowY, currentRow );
-                tspan.setAttribute( "fill", textColor );
-                textElement.appendChild( tspan );
-            }
-        } );
-
-        if( ! nextId ) {
+        const srcRect = action.rectangle;
+        if( ! srcRect ) {
             continue;
         }
-
-        if( nextIdLineAlreadyDrawn ) {
-            continue;
+        const nextId = action.Transitions?.NextAction;
+        let nextIdDrawn = false;
+        for( const v of action.transitionArray ) {
+            const tgtRect = actionMap.get( v.NextAction )?.rectangle;
+            if( ! tgtRect ) {
+                continue;
+            }
+            const isSuccess = ( v.NextAction == nextId );
+            connectors.push( { srcRect, tgtRect, text: v.Text, isSuccess, type: v.Type } );
+            if( isSuccess ) {
+                nextIdDrawn = true;
+            }
         }
+        if( nextId && ! nextIdDrawn ) {
+            const tgtRect = actionMap.get( nextId )?.rectangle;
+            if( tgtRect ) {
+                connectors.push( { srcRect, tgtRect, text: "", isSuccess: true, type: null } );
+            }
+        }
+    }
 
-        // draw line for default path
-        let tgtRectangle = actionMap.get( nextId )?.rectangle;
+    // tally per-side counts so each side's lanes can be centered on the element
+    for( const c of connectors ) {
+        const toRight = c.tgtRect.x >= c.srcRect.x2 - 20;
+        if( toRight ) {
+            c.srcRect.outgoingRightTotal = ( c.srcRect.outgoingRightTotal || 0 ) + 1;
+            c.tgtRect.incomingLeftTotal = ( c.tgtRect.incomingLeftTotal || 0 ) + 1;
+        } else {
+            c.srcRect.outgoingBottomTotal = ( c.srcRect.outgoingBottomTotal || 0 ) + 1;
+            c.tgtRect.incomingTopTotal = ( c.tgtRect.incomingTopTotal || 0 ) + 1;
+        }
+    }
 
-        // get start and ending coordinates of the lines that should link the rectangles
-        let coords = getCoordinatesBetweenRects( srcRectangle, tgtRectangle );
-
-        let line = getNewPolyLineWithCoordinates( coords, actionMap );
-        line.setAttribute( "stroke", SUCCESS_LINE_COLOR );
-
-        let g = document.createElementNS( SVG_NAMESPACE_URI, "g" );
-        g.appendChild( line );
-        g.setAttribute( "class", "polyline" );
-        flowSvg.appendChild( g );
+    for( const c of connectors ) {
+        const lineColor = c.isSuccess ? SUCCESS_LINE_COLOR
+            : ( c.type === "Error" ? ERROR_LINE_COLOR : NORMAL_LINE_COLOR );
+        const textColor = c.isSuccess ? SUCCESS_TEXT_COLOR
+            : ( c.type === "Error" ? ERROR_TEXT_COLOR : NORMAL_TEXT_COLOR );
+        drawConnector( c.srcRect, c.tgtRect, c.text, lineColor, textColor, obstacles, flowSvg );
     }
 
     // capture the rendered diagram so Markdown export can embed it
@@ -624,377 +587,151 @@ function getNewSVG( flowName, flowDescription ) {
     return flowSvg;
 }
 
-function getCoordinatesBetweenRects( srcRectangle, tgtRectangle ) {
-    // get start and ending coordinates of the lines that should link the rectangles
-    if( ! tgtRectangle ) {
-        tgtRectangle = srcRectangle;
+function clampToEdge( value, lo, hi ) {
+    if( hi < lo ) {
+        return lo;
     }
-    // determine coordinates of link
-    let x1, y1, x2, y2, sourceDirection, targetDirection, textPositionX, textPositionY;
-    const HALF_WIDTH = ( MAX_RECT_WIDTH / 2 );
-    const OFFSET = 10;
+    return Math.max( lo, Math.min( hi, value ) );
+}
 
-    let verticalOffset = tgtRectangle.y - srcRectangle.y2;
-    let horizontalOffset = tgtRectangle.x - srcRectangle.x - HALF_WIDTH;
-    if( verticalOffset >= 15 ) {
-        // src is above tgt, link bottom of src to tgt
-        sourceDirection = BOTTOM;
-        x1 = srcRectangle.x + HALF_WIDTH - 40;
-        y1 = srcRectangle.y2;
+// centered offset for lane `index` of `total` lanes: a single connector lands
+// dead-center (offset 0), the rest fan out symmetrically around the center
+function laneOffset( index, total ) {
+    return ( index - ( ( total || 1 ) - 1 ) / 2 ) * LANE_SPACING;
+}
 
-        // decide where to link tgt
-        if( horizontalOffset >= 15 ) {
-            // if tgt is below but to the right of src, link to the left of tgt
-            targetDirection = LEFT;
-            // point line to the left of tgt
-            x2 = tgtRectangle.x;
-            y2 = tgtRectangle.y + OFFSET;
-            
-            textPositionX = parseInt( ( x2 + x1 ) / 2 );
-            textPositionY = y2;
-
-        } else {
-            // if tgt is straight below src, link to the top of tgt
-            targetDirection = TOP;
-            if( x1 >= tgtRectangle.x && x1 <= tgtRectangle.x2 ) {
-                // if line is already above tgt, keep line straight
-                x2 = x1;
-            } else {
-                // point line to the middle of tgt
-                x2 = tgtRectangle.x + OFFSET; //HALF_WIDTH;
-            }
-            y2 = tgtRectangle.y;
-            
-            textPositionX = parseInt( ( x2 + x1 ) / 2 );
-            textPositionY = parseInt( ( y2 + y1 ) / 2 );
+function segmentBlocked( a, b, obstacles ) {
+    for( const r of obstacles ) {
+        if( segmentCrossesRect( a.x, a.y, b.x, b.y, r ) ) {
+            return true;
         }
+    }
+    return false;
+}
 
+// builds a clean orthogonal route that bends in a single channel in the gap
+// between source and target — a vertical channel for a rightward connector, a
+// horizontal one for a downward connector — positioned by the source lane so a
+// lone connector bends mid-gap and several fan out middle-first. Returns the
+// points if no segment crosses an element, otherwise null (caller routes around).
+function tryChannelRoute( exitPoint, entryPoint, srcRect, tgtRect, targetToRight, channel, obstacles ) {
+    const frac = ( channel.idx + 1 ) / ( channel.total + 1 );
+    let pts;
+    if( targetToRight ) {
+        const gapLeft = srcRect.x2 + OBSTACLE_CLEARANCE;
+        const gapRight = tgtRect.x - OBSTACLE_CLEARANCE;
+        if( gapRight <= gapLeft ) {
+            return null;
+        }
+        const cx = Math.round( gapLeft + frac * ( gapRight - gapLeft ) );
+        pts = [ exitPoint, { x: cx, y: exitPoint.y }, { x: cx, y: entryPoint.y }, entryPoint ];
     } else {
-        // src is below tgt or too close to top of tgt
-        // check if src is to the right of tgt
-        if( tgtRectangle.x - srcRectangle.x - MAX_RECT_WIDTH < 0 ) {
-            // link top of src to bottom of tgt
-            sourceDirection = TOP;
-            targetDirection = BOTTOM;
-            x1 = srcRectangle.x + HALF_WIDTH - 40;
-            y1 = srcRectangle.y;
-            if( x1 >= tgtRectangle.x && x1 <= tgtRectangle.x2 ) {
-                // if line is already above tgt, keep line straight
-                x2 = x1;
-            } else {
-                // point line to the middle of tgt
-                x2 = tgtRectangle.x + OFFSET; //HALF_WIDTH;
-            }
-            y2 = tgtRectangle.y2;
-
-            textPositionX = parseInt( ( x2 + x1 ) / 2 );
-            textPositionY = parseInt( ( y2 + y1 ) / 2 );
-
-        } else {
-            // src is to the left of tgt, link right of src to left of tgt
-            sourceDirection = RIGHT;
-            targetDirection = LEFT;
-            x1 = srcRectangle.x2;
-            // start line at a height that matchs both rects
-            y1 = Math.min( Math.max( srcRectangle.y + 10, tgtRectangle.y + 5 ), srcRectangle.y2 );
-            x2 = tgtRectangle.x;
-            if( y1 >= tgtRectangle.y && y1 <= tgtRectangle.y2 ) {
-                // if line started already pointing to tgt, keep line straight
-                y2 = y1;
-            } else {
-                // point line to the middle of tgt
-                y2 = tgtRectangle.y + ( tgtRectangle.height / 2 );
-            }
-            
-            textPositionX = parseInt( ( x2 + x1 ) / 2 );
-            textPositionY = parseInt( ( y2 + y1 ) / 2 );
+        const gapTop = srcRect.y2 + OBSTACLE_CLEARANCE;
+        const gapBottom = tgtRect.y - OBSTACLE_CLEARANCE;
+        if( gapBottom <= gapTop ) {
+            return null;
+        }
+        const cy = Math.round( gapTop + frac * ( gapBottom - gapTop ) );
+        pts = [ exitPoint, { x: exitPoint.x, y: cy }, { x: entryPoint.x, y: cy }, entryPoint ];
+    }
+    pts = dedupePoints( pts );
+    for( let i = 1; i < pts.length; i++ ) {
+        if( segmentBlocked( pts[ i - 1 ], pts[ i ], obstacles ) ) {
+            return null;
         }
     }
-
-    // adjust position of line depending on how many outgoing lines
-    if( sourceDirection == TOP || sourceDirection == BOTTOM ) {
-        let horizontalAdjustment;
-        if( sourceDirection == TOP ) {
-            horizontalAdjustment = 10 * srcRectangle.outgoingTop;
-            srcRectangle.outgoingTop ++;
-        }
-        if( sourceDirection == BOTTOM ) {
-            horizontalAdjustment = 10 * srcRectangle.outgoingBottom;
-            srcRectangle.outgoingBottom ++;
-        }
-        x1 += horizontalAdjustment;
-        textPositionX += horizontalAdjustment;
-    }
-    if( sourceDirection == RIGHT ) {
-        const VERTICAL_ADJUSTMENT = 8 * srcRectangle.outgoingRight;
-        srcRectangle.outgoingRight ++;
-        y1 += VERTICAL_ADJUSTMENT;
-        textPositionY += VERTICAL_ADJUSTMENT;
-    }
-    
-    // adjust position of line depending on how many incoming lines
-    if( targetDirection == TOP || targetDirection == BOTTOM ) {
-        let horizontalAdjustment;
-        if( targetDirection == TOP ) {
-            horizontalAdjustment = 10 * tgtRectangle.incomingTop;
-            tgtRectangle.incomingTop ++;
-        }
-        if( targetDirection == BOTTOM ) {
-            horizontalAdjustment = 10 * tgtRectangle.incomingBottom;
-            tgtRectangle.incomingBottom ++;
-        }
-        x2 += horizontalAdjustment;
-        textPositionX += horizontalAdjustment;
-    }
-    if( targetDirection == LEFT ) {
-        const VERTICAL_ADJUSTMENT = 8 * tgtRectangle.incomingLeft;
-        tgtRectangle.incomingLeft ++;
-        y2 += VERTICAL_ADJUSTMENT;
-        textPositionY += VERTICAL_ADJUSTMENT;
-    }
-
-    // from top to bottom/right to left adjust position of text to not overlap
-    if( sourceDirection == BOTTOM && targetDirection == TOP ) {
-        textPositionY += 10 * srcRectangle.outgoingBottom + 15;
-    }
-    if( sourceDirection == TOP && targetDirection == BOTTOM ) {
-        textPositionY += 10 * tgtRectangle.incomingBottom + 15;
-    }
-
-    textPositionY -= 9;
-
-    // handle rect linking to itself
-    if( srcRectangle == tgtRectangle ) {
-        sourceDirection = TOP;
-        targetDirection = LEFT;
-        x1 = srcRectangle.x + HALF_WIDTH - 40;
-        y1 = srcRectangle.y;
-        x2 = tgtRectangle.x;
-        y2 = tgtRectangle.y + 5;
-    }
-
-    // calculate middle point and store it
-    let xDistanceInLetters = Math.max( 5, Math.abs( x2 - x1 ) / 7 );
-    return { x1, y1, x2, y2, textPositionX, textPositionY, xDistanceInLetters, sourceDirection, targetDirection };
+    return pts;
 }
 
-function getNewPolyLineWithCoordinates( coords, actionMap ) {
-    let { x1, y1, x2, y2, textPositionX, textPositionY, sourceDirection, targetDirection } = coords;
-
-    const distanceFromRect = 10;
-    let flagLine = false;
-    let pathArray = [];
-    // begin at the source rect
-    pathArray.push( { x: x1, y: y1 } );
-
-    // determine coordinates of polygon line
-    // which primary direction to go
-    if( ( sourceDirection == TOP && targetDirection == BOTTOM ) 
-            || ( sourceDirection == BOTTOM && targetDirection == TOP ) ) {
-
-        // if start and end are not in the same X line should go to the middle point between rects
-        if( x1 !== x2 ) {
-            // stepped line with text in center
-            pathArray.push( { x: x1, y: textPositionY } );
-            pathArray.push( { x: x2, y: textPositionY } );
+function dedupePoints( points ) {
+    const out = [];
+    for( const p of points ) {
+        const last = out[ out.length - 1 ];
+        if( ! last || last.x !== p.x || last.y !== p.y ) {
+            out.push( p );
         }
     }
+    return out;
+}
 
-    if( sourceDirection == BOTTOM && targetDirection == LEFT ) {
-        // L shaped line with text in center
-        pathArray.push( { x: x1, y: y2 } );
+// routes and draws one connector. Connectors leave the source from its bottom
+// or right side and enter the target at its top or left side (each lane offset
+// so parallel connectors don't overlap), then the orthogonal router finds a
+// path between the stub endpoints that avoids every element.
+function drawConnector( srcRect, tgtRect, lineText, lineColor, textColor, obstacles, flowSvg ) {
+    const targetToRight = tgtRect.x >= srcRect.x2 - 20;
+
+    // exit on the source's bottom or right side; lane chosen middle-first
+    let exitPoint, routeStart, channel;
+    if( targetToRight ) {
+        const total = srcRect.outgoingRightTotal || 1;
+        const idx = laneAssignmentOrder( total )[ srcRect.outgoingRight++ ] ?? 0;
+        const midY = ( srcRect.y + HEADER_HEIGHT + srcRect.y2 ) / 2;
+        const ey = clampToEdge( midY + laneOffset( idx, total ), srcRect.y + HEADER_HEIGHT + 5, srcRect.y2 - 5 );
+        exitPoint = { x: srcRect.x2, y: ey };
+        routeStart = { x: srcRect.x2 + OBSTACLE_CLEARANCE, y: ey };
+        channel = { idx, total };
+    } else {
+        const total = srcRect.outgoingBottomTotal || 1;
+        const idx = laneAssignmentOrder( total )[ srcRect.outgoingBottom++ ] ?? 0;
+        const midX = ( srcRect.x + srcRect.x2 ) / 2;
+        const ex = clampToEdge( midX + laneOffset( idx, total ), srcRect.x + 5, srcRect.x2 - 5 );
+        exitPoint = { x: ex, y: srcRect.y2 };
+        routeStart = { x: ex, y: srcRect.y2 + OBSTACLE_CLEARANCE };
+        channel = { idx, total };
     }
 
-    if( sourceDirection == RIGHT && targetDirection == LEFT ) {
-        pathArray.push( { x: textPositionX, y: y1 } );
-        pathArray.push( { x: textPositionX, y: y2 } );
+    let entryPoint, routeEnd;
+    if( targetToRight ) {
+        const total = tgtRect.incomingLeftTotal || 1;
+        const idx = laneAssignmentOrder( total )[ tgtRect.incomingLeft++ ] ?? 0;
+        const midY = ( tgtRect.y + HEADER_HEIGHT + tgtRect.y2 ) / 2;
+        const ny = clampToEdge( midY + laneOffset( idx, total ), tgtRect.y + HEADER_HEIGHT + 5, tgtRect.y2 - 5 );
+        entryPoint = { x: tgtRect.x, y: ny };
+        routeEnd = { x: tgtRect.x - OBSTACLE_CLEARANCE, y: ny };
+    } else {
+        const total = tgtRect.incomingTopTotal || 1;
+        const idx = laneAssignmentOrder( total )[ tgtRect.incomingTop++ ] ?? 0;
+        const midX = ( tgtRect.x + tgtRect.x2 ) / 2;
+        const nx = clampToEdge( midX + laneOffset( idx, total ), tgtRect.x + 5, tgtRect.x2 - 5 );
+        entryPoint = { x: nx, y: tgtRect.y };
+        routeEnd = { x: nx, y: tgtRect.y - OBSTACLE_CLEARANCE };
     }
 
-    // finish at the target rect
-    pathArray.push( { x: x2, y: y2 } );
-
-    // adjust each pair of segments around rectangles
-    pathArray = moveLinesAroundRects( pathArray, coords, actionMap );
-
-    // concatenate points that make the path
-    let previousPoint = pathArray[ 0 ];
-    let path = `${previousPoint.x},${previousPoint.y}`;
-    for( let i = 1; i < pathArray.length; i++ ) {
-        const nextPoint = pathArray[ i ];
-        path += ` ${nextPoint.x},${nextPoint.y}`;
+    // prefer a clean route that bends in a channel placed in the gap (middle of
+    // the gap for a lone connector, fanned out middle-first for several); fall
+    // back to the obstacle-avoiding router when that channel is blocked
+    let points = tryChannelRoute( exitPoint, entryPoint, srcRect, tgtRect, targetToRight, channel, obstacles );
+    if( ! points ) {
+        const route = routeOrthogonal( routeStart, routeEnd, obstacles, OBSTACLE_CLEARANCE );
+        points = dedupePoints( [ exitPoint, ...route, entryPoint ] );
     }
 
-    let polyline = document.createElementNS( SVG_NAMESPACE_URI, "polyline" );
-    polyline.setAttribute( "points", path );
-    if( flagLine ) {
-        polyline.setAttribute( "style", "stroke-dasharray: 15 5" );
-    }
+    const polyline = document.createElementNS( SVG_NAMESPACE_URI, "polyline" );
+    polyline.setAttribute( "points", points.map( p => `${ Math.round( p.x ) },${ Math.round( p.y ) }` ).join( " " ) );
     polyline.setAttribute( "marker-end", "url(#arrow)" );
-    return polyline;
-}
+    polyline.setAttribute( "stroke", lineColor );
 
-function moveLinesAroundRects( pathArray, coords, actionMap ) {
-    // adjust segments to not cross any rectangles
-    const distanceFromRect = 10;
+    const g = document.createElementNS( SVG_NAMESPACE_URI, "g" );
+    g.setAttribute( "class", "polyline" );
+    g.appendChild( polyline );
 
-    let pointCount = pathArray.length - 1;
-    let lastPoint = { x1: pathArray[ pointCount ].x, y1: pathArray[ pointCount ].y };
-    for( let i = 0; i < pointCount; i++ ) {
-        let segment1 = { x1: pathArray[ i ].x, y1: pathArray[ i ].y
-                        , x2: pathArray[ i + 1 ].x, y2: pathArray[ i + 1 ].y };
-        // 1 = right, -1 = left
-        let horizontalDirection1 = Math.sign( segment1.x2 - segment1.x1 );
-        // 1 = down, -1 = up
-        let verticalDirection1 = Math.sign( segment1.y2 - segment1.y1 );
-
-        let segment2 = { x1: pathArray[ i + 1 ].x, y1: pathArray[ i + 1 ].y };
-        let horizontalDirection2, verticalDirection2;
-        if( i + 2 < pointCount ) {
-            segment2.x2 = pathArray[ i + 2 ].x;
-            segment2.y2 = pathArray[ i + 2 ].y;
-            // 1 = right, -1 = left
-            horizontalDirection2 = Math.sign( segment2.x2 - segment2.x1 );
-            // 1 = down, -1 = up
-            verticalDirection2 = Math.sign( segment2.y2 - segment2.y1 );
-        } else {
-            segment2.x2 = segment2.x1;
-            segment2.y2 = segment2.y1;
+    if( lineText ) {
+        const mid = pickLabelPoint( points, obstacles );
+        const textElement = getNewText( mid.x, mid.y );
+        textElement.setAttribute( "class", "smallText" );
+        textElement.setAttribute( "stroke", textColor );
+        textElement.setAttribute( "fill", textColor );
+        const rows = wordWrapTextIntoRows( lineText, LINE_WORD_WRAP_LIMIT );
+        for( let i = 0; i < rows.length; i++ ) {
+            const tspan = getNewTspan( mid.x, mid.y + i * FONT_HEIGHT + OFFSET_TEXT_TO_LINE_Y, rows[ i ] );
+            tspan.setAttribute( "fill", textColor );
+            textElement.appendChild( tspan );
         }
-
-        for( const [ key, action ] of actionMap ) {
-            if( action.rectangle?.x == undefined ) {
-                continue;
-            }
-            let rect = action.rectangle;
-
-            // check whether segment1 ends inside a rect
-            if( segment1.x2 > rect.x && segment1.x2 < rect.x2 && segment1.y2 > rect.y && segment1.y2 < rect.y2 ) {
-                // if segment is horizontal, then bend it around the rect
-                if( verticalDirection1 == 0 ) {
-                    // stop line right before the rect, bend it again near the top rect corner
-                    let newX = ( horizontalDirection1 > 0 ? rect.x - distanceFromRect : rect.x2 + distanceFromRect );
-                    pathArray[ i + 1 ] = { x: newX, y: segment1.y2 };
-                    let aroundRectY = rect.y - distanceFromRect; //( horizontalDirection1 > 0 ? rect.y - distanceFromRect: rect.y2 + distanceFromRect );
-                    pathArray.splice( i + 2, 0, { x: newX, y: aroundRectY } );
-                    pathArray.splice( i + 3, 0, { x: segment2.x2, y: aroundRectY } );
-
-                    // adjust text position
-                    coords.textPositionX = segment2.x2 + 40;
-                    coords.textPositionY = aroundRectY - 9;
-
-                    if( verticalDirection2 == 0 ) {
-                        // if 2nd segment is horizontal, then continue bending around the rect
-                        // if left to right, bend line at top right corner, else bottom left corner
-                        let aroundRectX = ( horizontalDirection1 > 0 ? rect.x2 + distanceFromRect : rect.x - distanceFromRect );
-                        // aroundRectY = Math.min( aroundRectY, lastPoint.y1 );
-                        pathArray.splice( i + 4, 1 );
-                        pathArray.splice( i + 4, 0, { x: aroundRectX, y: aroundRectY } );
-                        pathArray.splice( i + 5, 0, { x: aroundRectX, y: segment2.y2 } );
-                    }
-
-                } else {
-                    // segment is vertical
-                    // stop line right before the rect, bend it again near the right rect corner
-                    let newY = ( verticalDirection1 > 0 ? rect.y - distanceFromRect : rect.y2 + distanceFromRect );
-                    pathArray[ i + 1 ] = { x: segment1.x2, y: newY };
-                    let aroundRectX = ( verticalDirection1 > 0 ? rect.x2 + distanceFromRect : rect.x - distanceFromRect );
-                    pathArray.splice( i + 2, 0, { x: aroundRectX, y: newY } );
-                    pathArray.splice( i + 3, 0, { x: aroundRectX, y: segment1.y2 } );
-
-                    // adjust text position
-                    coords.textPositionX = aroundRectX + 40;
-                    coords.textPositionY = segment1.y2 - 9;
-
-                    if( horizontalDirection2 == 0 ) {
-                        // if 2nd segment is vertical, then continue bending around the rect
-                        // if top to bottom, bend line at bottom right corner, else top left corner
-                        let aroundRectY = ( verticalDirection1 > 0 ? rect.y2 + distanceFromRect : rect.y - distanceFromRect );
-                        pathArray.splice( i + 4, 0, { x: aroundRectX, y: aroundRectY } );
-                        pathArray.splice( i + 5, 0, { x: segment2.x1, y: aroundRectY } );
-                    }
-                }
-
-                break;
-            }
-
-            // detect whether segment1 vertically crosses a rect
-            if( segment1.x2 > rect.x && segment1.x2 < rect.x2 
-                    && ( ( segment1.y1 < rect.y && segment1.y2 > rect.y2 )
-                        || ( segment1.y1 > rect.y && segment1.y2 < rect.y2 ) ) ) {
-                // console.log( "segment1 vertically crosses a rect" );
-                const randomAdjustment = ( lineRoutingOffset++ % ROUTING_OFFSET_BUCKETS ) * ROUTING_OFFSET_STEP;
-                const adjustedX = randomAdjustment + segment1.x2;
-                // stop line right before the rect, bend it again near the right rect corner
-                let newY = ( verticalDirection1 > 0 ? rect.y - distanceFromRect - randomAdjustment
-                                                    : rect.y2 + distanceFromRect + randomAdjustment );
-                pathArray[ i + 1 ] = { x: segment1.x2, y: newY, debug: 'line stopped at rect' };
-                let aroundRectX = ( verticalDirection1 > 0 ? rect.x2 + distanceFromRect + randomAdjustment
-                                                            : rect.x - distanceFromRect - randomAdjustment );
-                pathArray.splice( i + 2, 0, { x: aroundRectX, y: newY, debug: 'line bent toward 1st rect corner' } );
-                newY = ( verticalDirection1 > 0 ? rect.y2 + distanceFromRect + randomAdjustment 
-                                                : rect.y - distanceFromRect - randomAdjustment );
-                pathArray.splice( i + 3, 0, { x: aroundRectX, y: newY, debug: 'line bent around 1st rect corner' } );
-
-                // adjust text position
-                coords.textPositionX = aroundRectX + 40;
-                coords.textPositionY = segment1.y2 - 9;
-
-                pathArray.splice( i + 4, 0, { x: adjustedX, y: newY } );
-                pathArray.splice( i + 5, 0, { x: adjustedX, y: segment1.y2 } );
-
-                // evaluate the adjusted segment to see if it is now hitting another rect
-                segment1 = { x1: pathArray[ i ].x, y1: pathArray[ i ].y
-                            , x2: pathArray[ i + 1 ].x, y2: pathArray[ i + 1 ].y };
-                segment2 = { x1: pathArray[ i + 1 ].x, y1: pathArray[ i + 1 ].y
-                            , x2: pathArray[ i + 2 ].x, y2: pathArray[ i + 2 ].y };
-                continue;
-                // break;
-            }
-            // detect whether segment1 horizontally crosses a rect
-            if( segment1.y2 > rect.y && segment1.y2 < rect.y2 
-                    && ( ( segment1.x1 < rect.x && segment1.x2 > rect.x2 )
-                        || ( segment1.x1 > rect.x && segment1.x2 < rect.x2 ) ) ) {
-                // console.log( "segment1 horizontally crosses a rect" );
-                const randomAdjustment = ( lineRoutingOffset++ % ROUTING_OFFSET_BUCKETS ) * ROUTING_OFFSET_STEP;
-                const adjustedY = randomAdjustment + segment1.y2;
-                // stop line right before the rect, bend it again near the top rect corner
-                let newX = ( horizontalDirection1 > 0 ? rect.x - distanceFromRect - randomAdjustment
-                                                    : rect.x2 + distanceFromRect + randomAdjustment );
-                pathArray[ i + 1 ] = { x: newX, y: segment1.y2 };
-                let aroundRectY = rect.y - distanceFromRect - randomAdjustment;
-                pathArray.splice( i + 2, 0, { x: newX, y: aroundRectY } );
-                newX = ( horizontalDirection1 > 0 ? rect.x2 + distanceFromRect + randomAdjustment
-                                                    : rect.x - distanceFromRect - randomAdjustment );
-                pathArray.splice( i + 3, 0, { x: newX, y: aroundRectY } );
-
-                // adjust text position
-                coords.textPositionX = newX + 40;
-                coords.textPositionY = adjustedY - 9;
-
-                pathArray.splice( i + 4, 0, { x: newX, y: adjustedY } );
-                pathArray.splice( i + 5, 0, { x: segment1.x2, y: adjustedY } );
-
-                // evaluate the adjusted segment to see if it is now hitting another rect
-                segment1 = { x1: pathArray[ i ].x, y1: pathArray[ i ].y
-                    , x2: pathArray[ i + 1 ].x, y2: pathArray[ i + 1 ].y };
-                segment2 = { x1: pathArray[ i + 1 ].x, y1: pathArray[ i + 1 ].y
-                    , x2: pathArray[ i + 2 ].x, y2: pathArray[ i + 2 ].y };
-                continue;
-                // break;
-            }
-
-        } // end loop on rectangles
-    } // end loop on points
-
-    // text is in middle point of the line
-    // if text is overwriting the rectangle, move it to the left
-    if( coords.x2 - coords.textPositionX < 40 
-            && Math.abs( coords.y2 - coords.y1 ) > 10 ) {
-        coords.textPositionX = coords.textPositionX - 40;
+        g.appendChild( textElement );
     }
-    coords.textPositionY = coords.textPositionY + 12;
 
-    return pathArray;
+    flowSvg.appendChild( g );
 }
 
 // builds an SVG path for a rectangle that rounds only the requested corners
@@ -1040,24 +777,6 @@ function getNewTspan( x, y, textContent ) {
     tspan.setAttribute( "y", y );
     tspan.setAttribute( "class", "tspan" );
     return tspan;
-}
-
-function getNewLineWithCoordinates( coords ) {
-    let { x1, y1, x2, y2 } = coords;
-    // create line with arrow
-    let line = getNewLine( x1, y1, x2, y2 );
-    line.setAttribute( "marker-end", "url(#arrow)" );
-    return line;
-}
-
-function getNewLine( x, y, x2, y2 ) {
-    let line = document.createElementNS( SVG_NAMESPACE_URI, "line" );
-    line.setAttribute( "x1", x );
-    line.setAttribute( "y1", y );
-    line.setAttribute( "x2", x2 );
-    line.setAttribute( "y2", y2 );
-    line.setAttribute( "stroke-width", 3 );
-    return line;
 }
 
 function zoomIn() {

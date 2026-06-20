@@ -24,8 +24,11 @@ const {
     routeOrthogonal,
     pathMidpoint,
     countIncomingConnectors,
+    countOutgoingConnectors,
     laneAssignmentOrder,
     pickLabelPoint,
+    clusterColumns,
+    computeColumnReflow,
 } = require( "../scripts/flowUtils.js" );
 
 test( "ACTION_TYPE_MAP maps known Connect action types to friendly labels", () => {
@@ -423,4 +426,53 @@ test( "pickLabelPoint puts the label in open space, not over an element", () => 
     const pt = pickLabelPoint( path, [ elementOnRight ] );
     // the clear vertical segment midpoint (50,0) wins over the segment touching the element
     assert.deepEqual( pt, { x: 50, y: 0 } );
+} );
+
+test( "clusterColumns groups near-equal x into columns (ignoring small jitter)", () => {
+    const els = [
+        { id: "a", x: 0, width: 220 }, { id: "b", x: 5, width: 220 },   // column 0 (jitter)
+        { id: "c", x: 400, width: 220 }, { id: "d", x: 402, width: 220 }, // column 1
+        { id: "e", x: 800, width: 220 },                                  // column 2
+    ];
+    const cols = clusterColumns( els, 80 );
+    assert.equal( cols.length, 3 );
+    assert.deepEqual( cols[ 0 ].ids.sort(), [ "a", "b" ] );
+    assert.deepEqual( cols[ 1 ].ids.sort(), [ "c", "d" ] );
+    assert.equal( cols[ 0 ].left, 0 );
+    assert.equal( cols[ 0 ].right, 225 ); // max member x (5) + width (220)
+} );
+
+test( "computeColumnReflow widens a gap to fit many lanes, leaves roomy gaps alone", () => {
+    const columns = [
+        { left: 0, right: 220, ids: [ "src" ] },
+        { left: 250, right: 470, ids: [ "t1" ] },   // gap 30 — too tight for many lanes
+        { left: 1500, right: 1720, ids: [ "t2" ] }, // gap is already huge
+    ];
+    // 10 connectors src→t1 (column 0 → column 1) all cross gap 0
+    const connectors = [];
+    for ( let i = 0; i < 10; i++ ) connectors.push( { src: "src", tgt: "t1" } );
+    connectors.push( { src: "t1", tgt: "t2" } ); // 1 connector across gap 1
+
+    const newLeft = computeColumnReflow( columns, connectors, 20, 10 );
+    // gap 0 needed = 10*20 + 2*10 = 220 > current 30 → expands
+    assert.equal( newLeft[ 0 ], 0 );
+    assert.equal( newLeft[ 1 ], 220 /*prevRight*/ + 220 /*needed gap*/ );
+    // gap 1 needed = 1*20 + 20 = 40 < current huge gap → keep current spacing
+    const prevRight = newLeft[ 1 ] + ( columns[ 1 ].right - columns[ 1 ].left );
+    const currentGap1 = columns[ 2 ].left - columns[ 1 ].right;
+    assert.equal( newLeft[ 2 ], prevRight + currentGap1 );
+} );
+
+test( "countOutgoingConnectors counts each branch leaving an element", () => {
+    const actions = [
+        { Identifier: "a", Transitions: { NextAction: "b",
+            Conditions: [ { NextAction: "c" }, { NextAction: "d" }, { NextAction: null } ],
+            Errors: [ { NextAction: "e" } ] } },
+        { Identifier: "b", Transitions: { NextAction: "c" } },
+        { Identifier: "z", Transitions: {} }, // terminal: no outgoing entry
+    ];
+    const counts = countOutgoingConnectors( actions );
+    assert.equal( counts.get( "a" ), 4 ); // NextAction + 2 valid conditions + 1 error
+    assert.equal( counts.get( "b" ), 1 );
+    assert.equal( counts.has( "z" ), false );
 } );

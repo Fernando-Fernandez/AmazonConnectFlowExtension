@@ -25,9 +25,12 @@ const OFFSET_FACTOR_PER_REPEATED_LINE = 12;
 const MIN_DISTANCE_BETWEEN_RECTS = MAX_RECT_WIDTH + 10;
 // orthogonal connector routing
 const OBSTACLE_CLEARANCE = 14;   // gap a connector keeps from element rectangles
-const LANE_SPACING = 14;         // spacing between parallel connectors on one side
+const LANE_SPACING = 21;         // spacing between parallel connectors on one side
 const LANE_EDGE_PAD = 14;        // offset of the first lane from the element corner
 const MAX_BODY_HEIGHT = 220;     // cap on element growth to seat incoming lanes
+// column reflow: widen inter-column gaps so vertical connector lanes have room
+const COLUMN_CLUSTER_TOLERANCE = 80; // elements within this x-range form one column
+const MIN_LANE_WIDTH = 36;           // horizontal room reserved per vertical lane in a gap
 // ACTION_TYPE_MAP and the pure description/word-wrap/payload helpers are
 // provided by scripts/flowUtils.js, loaded before this script in popup.html.
 // chrome.storage keys: the selected provider, plus a per-provider key and model
@@ -110,6 +113,81 @@ chrome.runtime.onMessage.addListener(
 
 // setFlow( flowDefinition );
 
+// Groups elements into vertical columns by x and widens each inter-column gap so the
+// vertical connector lanes crossing it have at least MIN_LANE_WIDTH of room. Columns
+// only move right (Y is never touched); the orthogonal router re-routes from the new
+// positions automatically. Mutates each action's position.x in place.
+function reflowColumnsForLanes( actionMap ) {
+    if( typeof clusterColumns !== "function" || typeof computeColumnReflow !== "function" ) {
+        return;
+    }
+    const values = [ ...actionMap.values() ].filter( a => a.position?.x != undefined );
+    if( values.length < 2 ) {
+        return;
+    }
+
+    // element rectangles in screen space (same scaling the renderer applies)
+    const elements = values.map( a => ( {
+        id: a.Identifier,
+        x: a.position.x * SPACE_INCREASE_FACTOR,
+        width: MAX_RECT_WIDTH,
+    } ) );
+
+    // connectors: every transition that leaves an element for another known
+    // element. Mirror the draw step's de-duplication exactly: one connector per
+    // condition/error edge, plus the NextAction success edge only when no
+    // condition/error already targets it (the renderer's nextIdDrawn check).
+    // Counting NextAction unconditionally — common when a NoMatchingError or
+    // default condition reuses it — would reserve a lane that is never drawn yet
+    // still shifts every following column to the right.
+    const connectors = [];
+    for( const a of values ) {
+        const t = a.Transitions;
+        if( ! t ) {
+            continue;
+        }
+        const targets = [];
+        let nextDrawn = false;
+        for( const c of t.Conditions || [] ) {
+            if( c.NextAction ) {
+                targets.push( c.NextAction );
+                if( c.NextAction === t.NextAction ) nextDrawn = true;
+            }
+        }
+        for( const e of t.Errors || [] ) {
+            if( e.NextAction ) {
+                targets.push( e.NextAction );
+                if( e.NextAction === t.NextAction ) nextDrawn = true;
+            }
+        }
+        if( t.NextAction && ! nextDrawn ) {
+            targets.push( t.NextAction );
+        }
+        for( const tgt of targets ) {
+            if( actionMap.has( tgt ) ) {
+                connectors.push( { src: a.Identifier, tgt } );
+            }
+        }
+    }
+
+    const columns = clusterColumns( elements, COLUMN_CLUSTER_TOLERANCE );
+    const newLeft = computeColumnReflow( columns, connectors, MIN_LANE_WIDTH, OBSTACLE_CLEARANCE );
+
+    // apply each column's horizontal shift back in metadata units (Y unchanged)
+    columns.forEach( ( col, i ) => {
+        const shift = ( newLeft[ i ] - col.left ) / SPACE_INCREASE_FACTOR;
+        if( ! shift ) {
+            return;
+        }
+        for( const id of col.ids ) {
+            const a = actionMap.get( id );
+            if( a && a.position ) {
+                a.position = { ...a.position, x: a.position.x + shift };
+            }
+        }
+    } );
+}
+
 function setFlow( flowDefinition, displayType ) {
     // console.log( displayType );
     let contactFlowContent = flowDefinition.contactFlowContent;
@@ -151,6 +229,9 @@ function setFlow( flowDefinition, displayType ) {
 
     // sort by idCounter
     actionMap = new Map( [ ...actionMap.entries() ].sort( ( a, b ) => a[ 1 ].idCounter - b[ 1 ].idCounter ) );
+
+    // widen inter-column gaps so the vertical connector lanes that cross them have room
+    reflowColumnsForLanes( actionMap );
 
     // check prior SVG
     let previousSvg = document.getElementById( "theSvg" );
@@ -360,8 +441,10 @@ function setFlow( flowDefinition, displayType ) {
     }
 
     // create rectangles for each flow element
-    // count incoming connectors per element so a narrow element can grow to seat them
+    // count incoming/outgoing connectors per element so a short element can grow tall
+    // enough to seat the lanes fanning into its left edge or out of its right edge
     let incomingCounts = countIncomingConnectors( actionArray );
+    let outgoingCounts = countOutgoingConnectors( actionArray );
     let minX = 9999999, minY = 9999999, maxX = 0, maxY = 0;
     for( const [ identifier, action ] of actionMap ) {
         if( action.position?.x == undefined ) {
@@ -419,11 +502,13 @@ function setFlow( flowDefinition, displayType ) {
             }
         }
 
-        // set rect height to fit the word wrapped text, and grow it (capped) so
-        // incoming connectors entering the left edge have room to fan out
+        // set rect height to fit the word wrapped text, and grow it (capped) so the
+        // lanes fanning into the left edge or out of the right edge have room to spread
         let rectHeight = Math.max( textRows * FONT_HEIGHT + 7, 20 );
         const incoming = incomingCounts.get( action.Identifier ) || 0;
-        const lanesHeight = LANE_EDGE_PAD + incoming * LANE_SPACING;
+        const outgoing = outgoingCounts.get( action.Identifier ) || 0;
+        const lanes = Math.max( incoming, outgoing );
+        const lanesHeight = LANE_EDGE_PAD + lanes * LANE_SPACING;
         rectHeight = Math.max( rectHeight, Math.min( lanesHeight, MAX_BODY_HEIGHT ) );
         // body: round only the bottom corners
         let rect = getNewRoundedRect( x, descriptionRectY, rectHeight,
@@ -436,14 +521,8 @@ function setFlow( flowDefinition, displayType ) {
             "y": y,
             "width": MAX_RECT_WIDTH,
             "height": rectHeight + HEADER_HEIGHT, 
-            "x2": x + MAX_RECT_WIDTH, 
-            "y2": y + rectHeight + HEADER_HEIGHT, 
-            "outgoingRight": 0,
-            "outgoingBottom": 0,
-            "outgoingTop": 0,
-            "incomingLeft": 0,
-            "incomingBottom": 0,
-            "incomingTop": 0
+            "x2": x + MAX_RECT_WIDTH,
+            "y2": y + rectHeight + HEADER_HEIGHT
         };
 
         // update the SVG height to fit all elements so far
@@ -519,8 +598,8 @@ function setFlow( flowDefinition, displayType ) {
 
     // tally per-side counts so each side's lanes can be centered on the element
     for( const c of connectors ) {
-        const toRight = c.tgtRect.x >= c.srcRect.x2 - 20;
-        if( toRight ) {
+        c.toRight = c.tgtRect.x >= c.srcRect.x2 - 20;
+        if( c.toRight ) {
             c.srcRect.outgoingRightTotal = ( c.srcRect.outgoingRightTotal || 0 ) + 1;
             c.tgtRect.incomingLeftTotal = ( c.tgtRect.incomingLeftTotal || 0 ) + 1;
         } else {
@@ -529,12 +608,18 @@ function setFlow( flowDefinition, displayType ) {
         }
     }
 
+    // assign lane slots to minimize crossings: order each element's outgoing
+    // lanes by where their target sits, and its incoming lanes by where their
+    // source sits. Right/left edges fan vertically (sort by Y); bottom/top edges
+    // fan horizontally (sort by X). Slot 0 is the top/left-most lane.
+    assignLanesByPosition( connectors );
+
     for( const c of connectors ) {
         const lineColor = c.isSuccess ? SUCCESS_LINE_COLOR
             : ( c.type === "Error" ? ERROR_LINE_COLOR : NORMAL_LINE_COLOR );
         const textColor = c.isSuccess ? SUCCESS_TEXT_COLOR
             : ( c.type === "Error" ? ERROR_TEXT_COLOR : NORMAL_TEXT_COLOR );
-        drawConnector( c.srcRect, c.tgtRect, c.text, lineColor, textColor, obstacles, flowSvg );
+        drawConnector( c.srcRect, c.tgtRect, c.text, lineColor, textColor, obstacles, flowSvg, c.srcLaneIdx, c.tgtLaneIdx );
     }
 
     // capture the rendered diagram so Markdown export can embed it
@@ -600,6 +685,45 @@ function laneOffset( index, total ) {
     return ( index - ( ( total || 1 ) - 1 ) / 2 ) * LANE_SPACING;
 }
 
+// assigns each connector a source-side and target-side lane index so lanes
+// sharing an element edge are ordered by the opposite endpoint's position, which
+// keeps parallel connectors from crossing. Right/left edges fan vertically (order
+// by the other rect's center Y); bottom/top edges fan horizontally (by center X).
+// Slot 0 is the top-most / left-most lane.
+function assignLanesByPosition( connectors ) {
+    const cy = r => ( r.y + HEADER_HEIGHT + r.y2 ) / 2;
+    const cx = r => ( r.x + r.x2 ) / 2;
+    const srcRight = new Map(), srcBottom = new Map();
+    const tgtLeft = new Map(), tgtTop = new Map();
+    const push = ( map, key, c ) => {
+        let arr = map.get( key );
+        if( ! arr ) {
+            arr = [];
+            map.set( key, arr );
+        }
+        arr.push( c );
+    };
+    for( const c of connectors ) {
+        if( c.toRight ) {
+            push( srcRight, c.srcRect, c );
+            push( tgtLeft, c.tgtRect, c );
+        } else {
+            push( srcBottom, c.srcRect, c );
+            push( tgtTop, c.tgtRect, c );
+        }
+    }
+    const order = ( map, keyFn, assign ) => {
+        for( const arr of map.values() ) {
+            arr.sort( ( a, b ) => keyFn( a ) - keyFn( b ) );
+            arr.forEach( ( c, i ) => assign( c, i ) );
+        }
+    };
+    order( srcRight,  c => cy( c.tgtRect ), ( c, i ) => c.srcLaneIdx = i );
+    order( srcBottom, c => cx( c.tgtRect ), ( c, i ) => c.srcLaneIdx = i );
+    order( tgtLeft,   c => cy( c.srcRect ), ( c, i ) => c.tgtLaneIdx = i );
+    order( tgtTop,    c => cx( c.srcRect ), ( c, i ) => c.tgtLaneIdx = i );
+}
+
 function segmentBlocked( a, b, obstacles ) {
     for( const r of obstacles ) {
         if( segmentCrossesRect( a.x, a.y, b.x, b.y, r ) ) {
@@ -658,14 +782,14 @@ function dedupePoints( points ) {
 // or right side and enter the target at its top or left side (each lane offset
 // so parallel connectors don't overlap), then the orthogonal router finds a
 // path between the stub endpoints that avoids every element.
-function drawConnector( srcRect, tgtRect, lineText, lineColor, textColor, obstacles, flowSvg ) {
+function drawConnector( srcRect, tgtRect, lineText, lineColor, textColor, obstacles, flowSvg, srcLaneIdx, tgtLaneIdx ) {
     const targetToRight = tgtRect.x >= srcRect.x2 - 20;
 
-    // exit on the source's bottom or right side; lane chosen middle-first
+    // exit on the source's bottom or right side; lane ordered by target position
     let exitPoint, routeStart, channel;
     if( targetToRight ) {
         const total = srcRect.outgoingRightTotal || 1;
-        const idx = laneAssignmentOrder( total )[ srcRect.outgoingRight++ ] ?? 0;
+        const idx = srcLaneIdx ?? 0;
         const midY = ( srcRect.y + HEADER_HEIGHT + srcRect.y2 ) / 2;
         const ey = clampToEdge( midY + laneOffset( idx, total ), srcRect.y + HEADER_HEIGHT + 5, srcRect.y2 - 5 );
         exitPoint = { x: srcRect.x2, y: ey };
@@ -673,7 +797,7 @@ function drawConnector( srcRect, tgtRect, lineText, lineColor, textColor, obstac
         channel = { idx, total };
     } else {
         const total = srcRect.outgoingBottomTotal || 1;
-        const idx = laneAssignmentOrder( total )[ srcRect.outgoingBottom++ ] ?? 0;
+        const idx = srcLaneIdx ?? 0;
         const midX = ( srcRect.x + srcRect.x2 ) / 2;
         const ex = clampToEdge( midX + laneOffset( idx, total ), srcRect.x + 5, srcRect.x2 - 5 );
         exitPoint = { x: ex, y: srcRect.y2 };
@@ -681,27 +805,33 @@ function drawConnector( srcRect, tgtRect, lineText, lineColor, textColor, obstac
         channel = { idx, total };
     }
 
-    let entryPoint, routeEnd;
+    let entryPoint, routeEnd, entryChannel;
     if( targetToRight ) {
         const total = tgtRect.incomingLeftTotal || 1;
-        const idx = laneAssignmentOrder( total )[ tgtRect.incomingLeft++ ] ?? 0;
+        const idx = tgtLaneIdx ?? 0;
         const midY = ( tgtRect.y + HEADER_HEIGHT + tgtRect.y2 ) / 2;
         const ny = clampToEdge( midY + laneOffset( idx, total ), tgtRect.y + HEADER_HEIGHT + 5, tgtRect.y2 - 5 );
         entryPoint = { x: tgtRect.x, y: ny };
         routeEnd = { x: tgtRect.x - OBSTACLE_CLEARANCE, y: ny };
+        entryChannel = { idx, total };
     } else {
         const total = tgtRect.incomingTopTotal || 1;
-        const idx = laneAssignmentOrder( total )[ tgtRect.incomingTop++ ] ?? 0;
+        const idx = tgtLaneIdx ?? 0;
         const midX = ( tgtRect.x + tgtRect.x2 ) / 2;
         const nx = clampToEdge( midX + laneOffset( idx, total ), tgtRect.x + 5, tgtRect.x2 - 5 );
         entryPoint = { x: nx, y: tgtRect.y };
         routeEnd = { x: nx, y: tgtRect.y - OBSTACLE_CLEARANCE };
+        entryChannel = { idx, total };
     }
 
     // prefer a clean route that bends in a channel placed in the gap (middle of
     // the gap for a lone connector, fanned out middle-first for several); fall
     // back to the obstacle-avoiding router when that channel is blocked
-    let points = tryChannelRoute( exitPoint, entryPoint, srcRect, tgtRect, targetToRight, channel, obstacles );
+    // bend in the channel of whichever side has more parallel connectors: the
+    // source's outgoing fan when it branches, or the target's incoming fan when
+    // many connectors converge (so they don't all stack in one mid-gap column)
+    const bendChannel = ( entryChannel.total > channel.total ) ? entryChannel : channel;
+    let points = tryChannelRoute( exitPoint, entryPoint, srcRect, tgtRect, targetToRight, bendChannel, obstacles );
     if( ! points ) {
         const route = routeOrthogonal( routeStart, routeEnd, obstacles, OBSTACLE_CLEARANCE );
         points = dedupePoints( [ exitPoint, ...route, entryPoint ] );

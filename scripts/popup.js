@@ -16,13 +16,7 @@ const NORMAL_LINE_COLOR = "silver";
 const SUCCESS_TEXT_COLOR = "green";
 const ERROR_TEXT_COLOR = "red";
 const NORMAL_TEXT_COLOR = "dimgray";
-const LINE_TEXT_OFFSET_X = 45;
-const LINE_TEXT_OFFSET_Y = 20;
-const OFFSET_DUPLICATE_LINE_X = 5;
-const OFFSET_DUPLICATE_LINE_Y = 10;
 const OFFSET_TEXT_TO_LINE_Y = -5;
-const OFFSET_FACTOR_PER_REPEATED_LINE = 12;
-const MIN_DISTANCE_BETWEEN_RECTS = MAX_RECT_WIDTH + 10;
 // orthogonal connector routing
 const OBSTACLE_CLEARANCE = 14;   // gap a connector keeps from element rectangles
 const LANE_SPACING = 21;         // spacing between parallel connectors on one side
@@ -100,19 +94,6 @@ chrome.runtime.onMessage.addListener(
     }
 );
 
-// var openFile = function(event) {
-//     var input = event.target;
-  
-//     var reader = new FileReader();
-//     reader.onload = function() {
-//         var text = reader.result;
-//         setFlow( JSON.parse( text ) );
-//     };
-//     reader.readAsText(input.files[0]);
-// };
-
-// setFlow( flowDefinition );
-
 // Groups elements into vertical columns by x and widens each inter-column gap so the
 // vertical connector lanes crossing it have at least MIN_LANE_WIDTH of room. Columns
 // only move right (Y is never touched); the orthogonal router re-routes from the new
@@ -189,7 +170,6 @@ function reflowColumnsForLanes( actionMap ) {
 }
 
 function setFlow( flowDefinition, displayType ) {
-    // console.log( displayType );
     let contactFlowContent = flowDefinition.contactFlowContent;
     let startAction = contactFlowContent?.StartAction;
 
@@ -353,9 +333,6 @@ function setFlow( flowDefinition, displayType ) {
             // avoid repeating the element data in the table after the first row
             stepByStepMDTable += elementRowPrefix + `${ lineText }|${ innerNextId }${ nextAction }|\n`;
             elementRowPrefix = '|||||';
-
-            // // below may be incomplete until the main loop is complete
-            // let tgtRectangle = actionMap.get( v.NextAction )?.rectangle;
         } );
 
         if( action.transitionArray.length <= 0 ) {
@@ -910,17 +887,14 @@ function getNewTspan( x, y, textContent ) {
 }
 
 function zoomIn() {
-    //console.log( 'zoomIn' );
     let flowSvg = document.getElementById( "theSvg" );
     let flowStyle = flowSvg.getAttribute( "style" );
-    //overflow: scroll; width: 200%;
     let width = flowStyle.match( /overflow: scroll; width: ([\d\.]+)%/ )[ 1 ];
     width = parseFloat( width );
     flowSvg.setAttribute( "style", `overflow: scroll; width: ${width * 1.25}%` );
 }
 
 function zoomOut() {
-    //console.log( 'zoomOut' );
     let flowSvg = document.getElementById( "theSvg" );
     let flowStyle = flowSvg.getAttribute( "style" );
     //overflow: scroll; width: 200%;
@@ -928,13 +902,6 @@ function zoomOut() {
     width = parseFloat( width );
     flowSvg.setAttribute( "style", `overflow: scroll; width: ${width * 0.8}%` );
 }
-
-// function copy() {
-//     let flowSvg = document.getElementById( 'theSvg' );
-//     var serializedSvg = new XMLSerializer().serializeToString( flowSvg );
-//     var encodedData = 'data:image/svg+xml;base64,' + window.btoa( serializedSvg );
-//     navigator.clipboard.writeText( encodedData );
-// }
 
 function printSvg() {
     let flowSvg = document.getElementById( 'theSvg' );

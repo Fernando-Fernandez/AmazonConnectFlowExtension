@@ -257,12 +257,14 @@ async function sendToProvider( { provider, model, apiKey, resultData, prompt } )
     responseSpan.innerText = `Waiting for ${ label }...`;
 
     try {
+        const t0 = Date.now();
         const httpResponse = await fetch( request.url, {
             method: "POST",
             headers: request.headers,
             body: request.body,
         } );
         const json = await httpResponse.json();
+        const elapsedSec = ( ( Date.now() - t0 ) / 1000 ).toFixed( 1 );
         const { text, error } = parseProviderResponse( provider, json );
 
         if( error ) {
@@ -272,7 +274,7 @@ async function sendToProvider( { provider, model, apiKey, resultData, prompt } )
             errorSpan.innerText = `${ label } returned no content.`;
             responseSpan.innerText = "";
         } else {
-            responseSpan.innerText = `${ label }: ${ text }`;
+            responseSpan.innerText = `${ label } (${ elapsedSec }s): ${ text }`;
             lastAiResponse = text;
             sessionStorage.setItem( cacheKey, JSON.stringify( { cachedDate: Date.now(), text } ) );
         }

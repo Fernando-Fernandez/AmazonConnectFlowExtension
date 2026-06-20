@@ -753,7 +753,7 @@ function drawConnector( srcRect, tgtRect, lineText, lineColor, textColor, obstac
         channel = { idx, total };
     }
 
-    let entryPoint, routeEnd;
+    let entryPoint, routeEnd, entryChannel;
     if( targetToRight ) {
         const total = tgtRect.incomingLeftTotal || 1;
         const idx = laneAssignmentOrder( total )[ tgtRect.incomingLeft++ ] ?? 0;
@@ -761,6 +761,7 @@ function drawConnector( srcRect, tgtRect, lineText, lineColor, textColor, obstac
         const ny = clampToEdge( midY + laneOffset( idx, total ), tgtRect.y + HEADER_HEIGHT + 5, tgtRect.y2 - 5 );
         entryPoint = { x: tgtRect.x, y: ny };
         routeEnd = { x: tgtRect.x - OBSTACLE_CLEARANCE, y: ny };
+        entryChannel = { idx, total };
     } else {
         const total = tgtRect.incomingTopTotal || 1;
         const idx = laneAssignmentOrder( total )[ tgtRect.incomingTop++ ] ?? 0;
@@ -768,12 +769,17 @@ function drawConnector( srcRect, tgtRect, lineText, lineColor, textColor, obstac
         const nx = clampToEdge( midX + laneOffset( idx, total ), tgtRect.x + 5, tgtRect.x2 - 5 );
         entryPoint = { x: nx, y: tgtRect.y };
         routeEnd = { x: nx, y: tgtRect.y - OBSTACLE_CLEARANCE };
+        entryChannel = { idx, total };
     }
 
     // prefer a clean route that bends in a channel placed in the gap (middle of
     // the gap for a lone connector, fanned out middle-first for several); fall
     // back to the obstacle-avoiding router when that channel is blocked
-    let points = tryChannelRoute( exitPoint, entryPoint, srcRect, tgtRect, targetToRight, channel, obstacles );
+    // bend in the channel of whichever side has more parallel connectors: the
+    // source's outgoing fan when it branches, or the target's incoming fan when
+    // many connectors converge (so they don't all stack in one mid-gap column)
+    const bendChannel = ( entryChannel.total > channel.total ) ? entryChannel : channel;
+    let points = tryChannelRoute( exitPoint, entryPoint, srcRect, tgtRect, targetToRight, bendChannel, obstacles );
     if( ! points ) {
         const route = routeOrthogonal( routeStart, routeEnd, obstacles, OBSTACLE_CLEARANCE );
         points = dedupePoints( [ exitPoint, ...route, entryPoint ] );

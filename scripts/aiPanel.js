@@ -40,7 +40,7 @@ function initProviderUI() {
 }
 
 // called when the provider changes: refresh the model list, key field, and
-// persist the selection
+// persist the selection. For Ollama, fetches available models from the local API.
 function onProviderChange() {
     const providerId = document.getElementById( "providerSelect" ).value;
     const cfg = PROVIDERS[ providerId ];
@@ -51,26 +51,16 @@ function onProviderChange() {
 
     chrome.storage.local.set( { [ PROVIDER_PREF_KEY ]: providerId } );
 
-    // rebuild the model options, restoring any stored choice
-    modelSelect.innerHTML = "";
-    cfg.models.forEach( model => {
-        const option = document.createElement( "option" );
-        option.value = model;
-        option.textContent = model;
-        modelSelect.appendChild( option );
-    } );
-
     // local providers (Ollama) need no key
     keyRow.style.display = cfg.needsKey ? "block" : "none";
     keyLabel.textContent = cfg.keyLabel;
     apiKeyInput.value = "";
 
-    chrome.storage.local.get( providerModelName( providerId ) ).then( stored => {
-        const savedModel = stored?.[ providerModelName( providerId ) ];
-        modelSelect.value = ( savedModel && cfg.models.includes( savedModel ) )
-            ? savedModel : cfg.defaultModel;
-        updateActiveConfig();
-    } );
+    if( providerId === "ollama" ) {
+        populateOllamaModels( modelSelect, cfg );
+    } else {
+        populateStaticModels( modelSelect, cfg );
+    }
 
     // surface the stored key (migrating the legacy openAIKey for openai)
     if( cfg.needsKey ) {
@@ -79,6 +69,71 @@ function onProviderChange() {
                 apiKeyInput.value = key;
             }
         } );
+    }
+}
+
+// populates modelSelect from the hardcoded list and restores the stored choice
+function populateStaticModels( modelSelect, cfg ) {
+    const providerId = document.getElementById( "providerSelect" ).value;
+    modelSelect.innerHTML = "";
+    cfg.models.forEach( model => {
+        const option = document.createElement( "option" );
+        option.value = model;
+        option.textContent = model;
+        modelSelect.appendChild( option );
+    } );
+    chrome.storage.local.get( providerModelName( providerId ) ).then( stored => {
+        const savedModel = stored?.[ providerModelName( providerId ) ];
+        modelSelect.value = ( savedModel && cfg.models.includes( savedModel ) )
+            ? savedModel : cfg.defaultModel;
+        updateActiveConfig();
+    } );
+}
+
+// fetches available Ollama models from the local API; falls back to the hardcoded
+// list when the API is unreachable (Ollama not running / origins not configured)
+async function populateOllamaModels( modelSelect, cfg ) {
+    const providerId = "ollama";
+    let names = cfg.models; // default fallback
+
+    try {
+        const res = await fetch( "http://127.0.0.1:11434/api/tags" );
+        if( res.ok ) {
+            const data = await res.json();
+            if( Array.isArray( data?.models ) && data.models.length ) {
+                names = data.models.map( m => m.name );
+            }
+        }
+    } catch( _ ) {
+        // Ollama unreachable — fall through to the hardcoded list
+    }
+
+    modelSelect.innerHTML = "";
+    names.forEach( name => {
+        const option = document.createElement( "option" );
+        option.value = name;
+        option.textContent = name;
+        modelSelect.appendChild( option );
+    } );
+
+    chrome.storage.local.get( providerModelName( providerId ) ).then( stored => {
+        const savedModel = stored?.[ providerModelName( providerId ) ];
+        modelSelect.value = ( savedModel && names.includes( savedModel ) )
+            ? savedModel : ( names[ 0 ] ?? cfg.defaultModel );
+        updateActiveConfig();
+    } );
+}
+
+// warms an Ollama model so the first query responds quickly (fire-and-forget)
+async function preloadOllamaModel( model ) {
+    try {
+        await fetch( "http://localhost:11434/api/generate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify( { model, keep_alive: "30m" } ),
+        } );
+    } catch( _ ) {
+        // best-effort: ignore errors (Ollama may not be running)
     }
 }
 

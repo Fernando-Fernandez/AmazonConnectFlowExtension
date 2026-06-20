@@ -29,6 +29,11 @@ const {
     pickLabelPoint,
     clusterColumns,
     computeColumnReflow,
+    clampToEdge,
+    dedupePoints,
+    getRoundedRectPath,
+    segmentBlocked,
+    buildConnectorList,
 } = require( "../scripts/flowUtils.js" );
 
 test( "ACTION_TYPE_MAP maps known Connect action types to friendly labels", () => {
@@ -475,4 +480,87 @@ test( "countOutgoingConnectors counts each branch leaving an element", () => {
     assert.equal( counts.get( "a" ), 4 ); // NextAction + 2 valid conditions + 1 error
     assert.equal( counts.get( "b" ), 1 );
     assert.equal( counts.has( "z" ), false );
+} );
+
+// ---- geometry helpers --------------------------------------------------------
+
+test( "clampToEdge clamps to [lo,hi] and returns lo when hi < lo", () => {
+    assert.equal( clampToEdge( 5, 0, 10 ), 5 );
+    assert.equal( clampToEdge( -5, 0, 10 ), 0 );
+    assert.equal( clampToEdge( 15, 0, 10 ), 10 );
+    assert.equal( clampToEdge( 5, 10, 0 ), 10 ); // inverted range → lo
+} );
+
+test( "dedupePoints removes consecutive duplicate points", () => {
+    const pts = [ { x:0,y:0 }, { x:0,y:0 }, { x:10,y:0 }, { x:10,y:0 }, { x:10,y:20 } ];
+    assert.deepEqual( dedupePoints( pts ), [ { x:0,y:0 }, { x:10,y:0 }, { x:10,y:20 } ] );
+} );
+
+test( "dedupePoints preserves non-consecutive duplicates", () => {
+    const pts = [ { x:0,y:0 }, { x:10,y:0 }, { x:0,y:0 } ];
+    assert.deepEqual( dedupePoints( pts ), pts );
+} );
+
+test( "getRoundedRectPath contains four arcs when all corners rounded", () => {
+    const d = getRoundedRectPath( 0, 0, 100, 50, { tl:6, tr:6, br:6, bl:6 } );
+    assert.ok( d.startsWith( "M" ) && d.endsWith( "Z" ) );
+    assert.equal( ( d.match( /A 6 6/g ) || [] ).length, 4 );
+} );
+
+test( "getRoundedRectPath only arcs the requested corners", () => {
+    const d = getRoundedRectPath( 0, 0, 100, 50, { tl:6, tr:6, br:0, bl:0 } );
+    assert.equal( ( d.match( /A 6 6/g ) || [] ).length, 2 ); // top corners only
+} );
+
+test( "segmentBlocked returns true iff a segment hits an obstacle", () => {
+    const obstacles = [ { x: 40, y: -10, x2: 60, y2: 10 } ];
+    assert.equal( segmentBlocked( { x:0,y:0 }, { x:100,y:0 }, obstacles ), true );
+    assert.equal( segmentBlocked( { x:0,y:20 }, { x:100,y:20 }, obstacles ), false );
+    assert.equal( segmentBlocked( { x:0,y:0 }, { x:100,y:0 }, [] ), false );
+} );
+
+test( "buildConnectorList: success edge omitted when a condition already targets NextAction", () => {
+    const action = {
+        Transitions: {
+            NextAction: "t",
+            Conditions: [ { NextAction: "t", Condition: { Operator: "Equals", Operands: [ "A" ] } } ],
+        }
+    };
+    const list = buildConnectorList( action );
+    assert.equal( list.length, 1 );
+    assert.equal( list[ 0 ].nextAction, "t" );
+    assert.equal( list[ 0 ].type, "Condition" );
+    assert.equal( list[ 0 ].isSuccess, true );
+} );
+
+test( "buildConnectorList: success edge omitted when an error already targets NextAction", () => {
+    const action = {
+        Transitions: {
+            NextAction: "err-target",
+            Errors: [ { NextAction: "err-target", ErrorType: "NoMatchingError" } ],
+        }
+    };
+    const list = buildConnectorList( action );
+    assert.equal( list.length, 1 );
+    assert.equal( list[ 0 ].type, "Error" );
+    assert.equal( list[ 0 ].isSuccess, true );
+} );
+
+test( "buildConnectorList: success edge added when no condition/error targets NextAction", () => {
+    const action = {
+        Transitions: {
+            NextAction: "ok",
+            Conditions: [ { NextAction: "branch", Condition: { Operator: "Equals", Operands: [ "A" ] } } ],
+        }
+    };
+    const list = buildConnectorList( action );
+    assert.equal( list.length, 2 );
+    const success = list.find( e => e.isSuccess && e.type === null );
+    assert.ok( success, "explicit success edge expected" );
+    assert.equal( success.nextAction, "ok" );
+} );
+
+test( "buildConnectorList: returns [] for missing or null Transitions", () => {
+    assert.deepEqual( buildConnectorList( {} ), [] );
+    assert.deepEqual( buildConnectorList( { Transitions: null } ), [] );
 } );

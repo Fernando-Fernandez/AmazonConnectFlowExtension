@@ -327,7 +327,7 @@
             needsKey: false,
             keyLabel: "",
             defaultModel: "llama3.1",
-            models: [ "llama3.1", "llama3.2", "mistral", "qwen2.5" ],
+            models: [ "llama3.1", "llama3.2:1b", "gemma", "llama3.2", "mistral", "qwen2.5" ],
         },
     };
 
@@ -955,6 +955,95 @@
         return best;
     }
 
+    // ---- Geometry helpers (also used by the renderer) -----------------------
+
+    // clamps a value to [lo, hi]; returns lo when hi < lo (inverted range)
+    function clampToEdge( value, lo, hi ) {
+        if( hi < lo ) {
+            return lo;
+        }
+        return Math.max( lo, Math.min( hi, value ) );
+    }
+
+    // removes consecutive duplicate points from a polyline
+    function dedupePoints( points ) {
+        const out = [];
+        for( const p of points ) {
+            const last = out[ out.length - 1 ];
+            if( ! last || last.x !== p.x || last.y !== p.y ) {
+                out.push( p );
+            }
+        }
+        return out;
+    }
+
+    // builds an SVG path `d` string for a rect whose corners can be independently
+    // rounded (0 = square corner). Lets the header round only its top corners and
+    // the body its bottom corners so the two rects meet on a clean straight seam.
+    function getRoundedRectPath( x, y, width, height, corners ) {
+        const tl = corners.tl || 0, tr = corners.tr || 0, br = corners.br || 0, bl = corners.bl || 0;
+        const x2 = x + width, y2 = y + height;
+        let d = `M ${ x + tl } ${ y }`;
+        d += ` L ${ x2 - tr } ${ y }`;
+        if( tr ) { d += ` A ${ tr } ${ tr } 0 0 1 ${ x2 } ${ y + tr }`; }
+        d += ` L ${ x2 } ${ y2 - br }`;
+        if( br ) { d += ` A ${ br } ${ br } 0 0 1 ${ x2 - br } ${ y2 }`; }
+        d += ` L ${ x + bl } ${ y2 }`;
+        if( bl ) { d += ` A ${ bl } ${ bl } 0 0 1 ${ x } ${ y2 - bl }`; }
+        d += ` L ${ x } ${ y + tl }`;
+        if( tl ) { d += ` A ${ tl } ${ tl } 0 0 1 ${ x + tl } ${ y }`; }
+        d += ` Z`;
+        return d;
+    }
+
+    // returns true if the segment a→b is blocked by any obstacle rectangle
+    function segmentBlocked( a, b, obstacles ) {
+        for( const r of obstacles ) {
+            if( segmentCrossesRect( a.x, a.y, b.x, b.y, r ) ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // returns the de-duplicated list of outgoing transitions for one action,
+    // matching the draw step's nextIdDrawn logic: the success edge is added only
+    // once, as the last item (isSuccess=true, type=null), when no condition/error
+    // already targets it. Each entry: { nextAction, text, isSuccess, type }.
+    function buildConnectorList( action ) {
+        const t = action.Transitions;
+        if( ! t ) {
+            return [];
+        }
+        const list = [];
+        let nextDrawn = false;
+        for( const c of t.Conditions || [] ) {
+            if( ! c.NextAction ) {
+                continue;
+            }
+            const text = `${ c.Condition?.Operator } ${ c.Condition?.Operands }`;
+            const isSuccess = c.NextAction === t.NextAction;
+            list.push( { nextAction: c.NextAction, text, isSuccess, type: "Condition" } );
+            if( isSuccess ) {
+                nextDrawn = true;
+            }
+        }
+        for( const e of t.Errors || [] ) {
+            if( ! e.NextAction ) {
+                continue;
+            }
+            const isSuccess = e.NextAction === t.NextAction;
+            list.push( { nextAction: e.NextAction, text: e.ErrorType ?? '', isSuccess, type: "Error" } );
+            if( isSuccess ) {
+                nextDrawn = true;
+            }
+        }
+        if( t.NextAction && ! nextDrawn ) {
+            list.push( { nextAction: t.NextAction, text: '', isSuccess: true, type: null } );
+        }
+        return list;
+    }
+
     // ---- Column reflow (widen inter-column gaps to fit connector lanes) ------
 
     // groups elements into columns by x: elements within `tolerance` of a
@@ -1031,5 +1120,10 @@
         pickLabelPoint,
         clusterColumns,
         computeColumnReflow,
+        clampToEdge,
+        dedupePoints,
+        getRoundedRectPath,
+        segmentBlocked,
+        buildConnectorList,
     };
 } ) );

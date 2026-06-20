@@ -133,7 +133,13 @@ function reflowColumnsForLanes( actionMap ) {
         width: MAX_RECT_WIDTH,
     } ) );
 
-    // connectors: every transition that leaves an element for another known element
+    // connectors: every transition that leaves an element for another known
+    // element. Mirror the draw step's de-duplication exactly: one connector per
+    // condition/error edge, plus the NextAction success edge only when no
+    // condition/error already targets it (the renderer's nextIdDrawn check).
+    // Counting NextAction unconditionally — common when a NoMatchingError or
+    // default condition reuses it — would reserve a lane that is never drawn yet
+    // still shifts every following column to the right.
     const connectors = [];
     for( const a of values ) {
         const t = a.Transitions;
@@ -141,14 +147,21 @@ function reflowColumnsForLanes( actionMap ) {
             continue;
         }
         const targets = [];
-        if( t.NextAction ) {
-            targets.push( t.NextAction );
-        }
+        let nextDrawn = false;
         for( const c of t.Conditions || [] ) {
-            if( c.NextAction ) targets.push( c.NextAction );
+            if( c.NextAction ) {
+                targets.push( c.NextAction );
+                if( c.NextAction === t.NextAction ) nextDrawn = true;
+            }
         }
         for( const e of t.Errors || [] ) {
-            if( e.NextAction ) targets.push( e.NextAction );
+            if( e.NextAction ) {
+                targets.push( e.NextAction );
+                if( e.NextAction === t.NextAction ) nextDrawn = true;
+            }
+        }
+        if( t.NextAction && ! nextDrawn ) {
+            targets.push( t.NextAction );
         }
         for( const tgt of targets ) {
             if( actionMap.has( tgt ) ) {

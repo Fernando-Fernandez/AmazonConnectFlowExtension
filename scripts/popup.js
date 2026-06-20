@@ -30,7 +30,7 @@ const LANE_EDGE_PAD = 14;        // offset of the first lane from the element co
 const MAX_BODY_HEIGHT = 220;     // cap on element growth to seat incoming lanes
 // column reflow: widen inter-column gaps so vertical connector lanes have room
 const COLUMN_CLUSTER_TOLERANCE = 80; // elements within this x-range form one column
-const MIN_LANE_WIDTH = 26;           // horizontal room reserved per vertical lane in a gap
+const MIN_LANE_WIDTH = 36;           // horizontal room reserved per vertical lane in a gap
 // ACTION_TYPE_MAP and the pure description/word-wrap/payload helpers are
 // provided by scripts/flowUtils.js, loaded before this script in popup.html.
 // chrome.storage keys: the selected provider, plus a per-provider key and model

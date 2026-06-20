@@ -24,6 +24,7 @@ const {
     routeOrthogonal,
     pathMidpoint,
     countIncomingConnectors,
+    countOutgoingConnectors,
     laneAssignmentOrder,
     pickLabelPoint,
     clusterColumns,
@@ -460,4 +461,18 @@ test( "computeColumnReflow widens a gap to fit many lanes, leaves roomy gaps alo
     const prevRight = newLeft[ 1 ] + ( columns[ 1 ].right - columns[ 1 ].left );
     const currentGap1 = columns[ 2 ].left - columns[ 1 ].right;
     assert.equal( newLeft[ 2 ], prevRight + currentGap1 );
+} );
+
+test( "countOutgoingConnectors counts each branch leaving an element", () => {
+    const actions = [
+        { Identifier: "a", Transitions: { NextAction: "b",
+            Conditions: [ { NextAction: "c" }, { NextAction: "d" }, { NextAction: null } ],
+            Errors: [ { NextAction: "e" } ] } },
+        { Identifier: "b", Transitions: { NextAction: "c" } },
+        { Identifier: "z", Transitions: {} }, // terminal: no outgoing entry
+    ];
+    const counts = countOutgoingConnectors( actions );
+    assert.equal( counts.get( "a" ), 4 ); // NextAction + 2 valid conditions + 1 error
+    assert.equal( counts.get( "b" ), 1 );
+    assert.equal( counts.has( "z" ), false );
 } );

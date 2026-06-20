@@ -895,6 +895,21 @@
         return counts;
     }
 
+    // counts connectors leaving each element (keyed by the source Identifier), so a
+    // node with many branches can grow tall enough to seat its outgoing lanes.
+    function countOutgoingConnectors( actions ) {
+        const counts = new Map();
+        for( const action of actions || [] ) {
+            const transitions = action.Transitions || {};
+            let out = 0;
+            if( transitions.NextAction ) out += 1;
+            for( const c of transitions.Conditions || [] ) if( c.NextAction ) out += 1;
+            for( const e of transitions.Errors || [] ) if( e.NextAction ) out += 1;
+            if( out ) counts.set( action.Identifier, out );
+        }
+        return counts;
+    }
+
     // order in which to fill `n` evenly-spaced lanes: the middle lane first, then
     // the far edges, then working inward, alternating right/left. order[k] is the
     // lane index (0..n-1, left→right) for the k-th connector, so the first/primary
@@ -1011,6 +1026,7 @@
         routeOrthogonal,
         pathMidpoint,
         countIncomingConnectors,
+        countOutgoingConnectors,
         laneAssignmentOrder,
         pickLabelPoint,
         clusterColumns,

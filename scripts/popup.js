@@ -428,8 +428,10 @@ function setFlow( flowDefinition, displayType ) {
     }
 
     // create rectangles for each flow element
-    // count incoming connectors per element so a narrow element can grow to seat them
+    // count incoming/outgoing connectors per element so a short element can grow tall
+    // enough to seat the lanes fanning into its left edge or out of its right edge
     let incomingCounts = countIncomingConnectors( actionArray );
+    let outgoingCounts = countOutgoingConnectors( actionArray );
     let minX = 9999999, minY = 9999999, maxX = 0, maxY = 0;
     for( const [ identifier, action ] of actionMap ) {
         if( action.position?.x == undefined ) {
@@ -487,11 +489,13 @@ function setFlow( flowDefinition, displayType ) {
             }
         }
 
-        // set rect height to fit the word wrapped text, and grow it (capped) so
-        // incoming connectors entering the left edge have room to fan out
+        // set rect height to fit the word wrapped text, and grow it (capped) so the
+        // lanes fanning into the left edge or out of the right edge have room to spread
         let rectHeight = Math.max( textRows * FONT_HEIGHT + 7, 20 );
         const incoming = incomingCounts.get( action.Identifier ) || 0;
-        const lanesHeight = LANE_EDGE_PAD + incoming * LANE_SPACING;
+        const outgoing = outgoingCounts.get( action.Identifier ) || 0;
+        const lanes = Math.max( incoming, outgoing );
+        const lanesHeight = LANE_EDGE_PAD + lanes * LANE_SPACING;
         rectHeight = Math.max( rectHeight, Math.min( lanesHeight, MAX_BODY_HEIGHT ) );
         // body: round only the bottom corners
         let rect = getNewRoundedRect( x, descriptionRectY, rectHeight,

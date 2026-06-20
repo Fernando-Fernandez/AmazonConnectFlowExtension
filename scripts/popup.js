@@ -25,7 +25,7 @@ const OFFSET_FACTOR_PER_REPEATED_LINE = 12;
 const MIN_DISTANCE_BETWEEN_RECTS = MAX_RECT_WIDTH + 10;
 // orthogonal connector routing
 const OBSTACLE_CLEARANCE = 14;   // gap a connector keeps from element rectangles
-const LANE_SPACING = 14;         // spacing between parallel connectors on one side
+const LANE_SPACING = 21;         // spacing between parallel connectors on one side
 const LANE_EDGE_PAD = 14;        // offset of the first lane from the element corner
 const MAX_BODY_HEIGHT = 220;     // cap on element growth to seat incoming lanes
 // column reflow: widen inter-column gaps so vertical connector lanes have room

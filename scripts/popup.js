@@ -28,6 +28,9 @@ const OBSTACLE_CLEARANCE = 14;   // gap a connector keeps from element rectangle
 const LANE_SPACING = 14;         // spacing between parallel connectors on one side
 const LANE_EDGE_PAD = 14;        // offset of the first lane from the element corner
 const MAX_BODY_HEIGHT = 220;     // cap on element growth to seat incoming lanes
+// column reflow: widen inter-column gaps so vertical connector lanes have room
+const COLUMN_CLUSTER_TOLERANCE = 80; // elements within this x-range form one column
+const MIN_LANE_WIDTH = 26;           // horizontal room reserved per vertical lane in a gap
 // ACTION_TYPE_MAP and the pure description/word-wrap/payload helpers are
 // provided by scripts/flowUtils.js, loaded before this script in popup.html.
 // chrome.storage keys: the selected provider, plus a per-provider key and model
@@ -110,6 +113,68 @@ chrome.runtime.onMessage.addListener(
 
 // setFlow( flowDefinition );
 
+// Groups elements into vertical columns by x and widens each inter-column gap so the
+// vertical connector lanes crossing it have at least MIN_LANE_WIDTH of room. Columns
+// only move right (Y is never touched); the orthogonal router re-routes from the new
+// positions automatically. Mutates each action's position.x in place.
+function reflowColumnsForLanes( actionMap ) {
+    if( typeof clusterColumns !== "function" || typeof computeColumnReflow !== "function" ) {
+        return;
+    }
+    const values = [ ...actionMap.values() ].filter( a => a.position?.x != undefined );
+    if( values.length < 2 ) {
+        return;
+    }
+
+    // element rectangles in screen space (same scaling the renderer applies)
+    const elements = values.map( a => ( {
+        id: a.Identifier,
+        x: a.position.x * SPACE_INCREASE_FACTOR,
+        width: MAX_RECT_WIDTH,
+    } ) );
+
+    // connectors: every transition that leaves an element for another known element
+    const connectors = [];
+    for( const a of values ) {
+        const t = a.Transitions;
+        if( ! t ) {
+            continue;
+        }
+        const targets = [];
+        if( t.NextAction ) {
+            targets.push( t.NextAction );
+        }
+        for( const c of t.Conditions || [] ) {
+            if( c.NextAction ) targets.push( c.NextAction );
+        }
+        for( const e of t.Errors || [] ) {
+            if( e.NextAction ) targets.push( e.NextAction );
+        }
+        for( const tgt of targets ) {
+            if( actionMap.has( tgt ) ) {
+                connectors.push( { src: a.Identifier, tgt } );
+            }
+        }
+    }
+
+    const columns = clusterColumns( elements, COLUMN_CLUSTER_TOLERANCE );
+    const newLeft = computeColumnReflow( columns, connectors, MIN_LANE_WIDTH, OBSTACLE_CLEARANCE );
+
+    // apply each column's horizontal shift back in metadata units (Y unchanged)
+    columns.forEach( ( col, i ) => {
+        const shift = ( newLeft[ i ] - col.left ) / SPACE_INCREASE_FACTOR;
+        if( ! shift ) {
+            return;
+        }
+        for( const id of col.ids ) {
+            const a = actionMap.get( id );
+            if( a && a.position ) {
+                a.position = { ...a.position, x: a.position.x + shift };
+            }
+        }
+    } );
+}
+
 function setFlow( flowDefinition, displayType ) {
     // console.log( displayType );
     let contactFlowContent = flowDefinition.contactFlowContent;
@@ -151,6 +216,9 @@ function setFlow( flowDefinition, displayType ) {
 
     // sort by idCounter
     actionMap = new Map( [ ...actionMap.entries() ].sort( ( a, b ) => a[ 1 ].idCounter - b[ 1 ].idCounter ) );
+
+    // widen inter-column gaps so the vertical connector lanes that cross them have room
+    reflowColumnsForLanes( actionMap );
 
     // check prior SVG
     let previousSvg = document.getElementById( "theSvg" );

@@ -940,6 +940,54 @@
         return best;
     }
 
+    // ---- Column reflow (widen inter-column gaps to fit connector lanes) ------
+
+    // groups elements into columns by x: elements within `tolerance` of a
+    // column's left edge join it. Returns columns left→right, each with
+    // { left, right, ids } where left/right span the column's member rectangles.
+    function clusterColumns( elements, tolerance ) {
+        const sorted = [ ...elements ].sort( ( a, b ) => a.x - b.x );
+        const columns = [];
+        for( const el of sorted ) {
+            const last = columns[ columns.length - 1 ];
+            if( last && el.x - last.left <= tolerance ) {
+                last.ids.push( el.id );
+                last.right = Math.max( last.right, el.x + el.width );
+            } else {
+                columns.push( { left: el.x, right: el.x + el.width, ids: [ el.id ] } );
+            }
+        }
+        return columns;
+    }
+
+    // computes a new left-x for each column so every inter-column gap is wide
+    // enough for the vertical connector lanes that cross it. Gaps only grow
+    // (never shrink below the original spacing). Returns an array of new left-x.
+    function computeColumnReflow( columns, connectors, minLaneWidth, edgeMargin ) {
+        const colOf = new Map();
+        columns.forEach( ( c, i ) => c.ids.forEach( id => colOf.set( id, i ) ) );
+
+        // demand[k] = cross-column connectors whose vertical run sits in gap k
+        const demand = new Array( Math.max( 0, columns.length - 1 ) ).fill( 0 );
+        for( const conn of connectors || [] ) {
+            const s = colOf.get( conn.src ), t = colOf.get( conn.tgt );
+            if( s == null || t == null || s === t ) continue;
+            const gap = t > s ? t - 1 : t; // gap on the source side of the target
+            if( gap >= 0 && gap < demand.length ) demand[ gap ] += 1;
+        }
+
+        const newLeft = new Array( columns.length );
+        if( columns.length ) newLeft[ 0 ] = columns[ 0 ].left;
+        for( let i = 1; i < columns.length; i++ ) {
+            const prevWidth = columns[ i - 1 ].right - columns[ i - 1 ].left;
+            const prevRight = newLeft[ i - 1 ] + prevWidth;
+            const currentGap = columns[ i ].left - columns[ i - 1 ].right;
+            const neededGap = demand[ i - 1 ] * minLaneWidth + 2 * edgeMargin;
+            newLeft[ i ] = prevRight + Math.max( currentGap, neededGap );
+        }
+        return newLeft;
+    }
+
     return {
         ACTION_TYPE_MAP,
         GPT_SYSTEM_PROMPT,
@@ -965,5 +1013,7 @@
         countIncomingConnectors,
         laneAssignmentOrder,
         pickLabelPoint,
+        clusterColumns,
+        computeColumnReflow,
     };
 } ) );

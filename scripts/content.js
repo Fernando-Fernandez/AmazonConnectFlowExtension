@@ -73,6 +73,7 @@ function teardownInjection() {
         outsideClickHandler = undefined;
     }
     document.getElementById( "flowExtButtonBar" )?.remove();
+    document.getElementById( "flowExtErrorBanner" )?.remove();
     document.getElementById( "flowIframe" )?.remove();
     pendingFlowData = undefined;
     injectedFlowId = undefined;
@@ -105,16 +106,19 @@ let handleChanges = function() {
     const currentId = currentUrlFlowId();
 
     // tear down stale UI when we leave the designer or move to a different flow
-    if( document.getElementById( "flowExtButtonBar" )
-            && ( ! designerPresent || currentId !== injectedFlowId ) ) {
+    const hasInjection = !! ( document.getElementById( "flowExtButtonBar" )
+        || document.getElementById( "flowExtErrorBanner" ) );
+    if( hasInjection && ( ! designerPresent || currentId !== injectedFlowId ) ) {
         teardownInjection();
     }
 
     if( ! designerPresent || ! currentId ) {
         return;
     }
-    // already injected for this flow
-    if( document.getElementById( "flowExtButtonBar" ) ) {
+    // button bar or error banner already shown for this flow — stop here; the
+    // error banner includes a Retry button for manual re-fetch
+    if( document.getElementById( "flowExtButtonBar" )
+            || document.getElementById( "flowExtErrorBanner" ) ) {
         return;
     }
     // definition already fetched for this flow: (re)attempt injection now — the
@@ -226,10 +230,12 @@ function getFlowDefinition( sessionId, flowId ) {
         } );
 }
 
-// injects a visible error notice into the page using the flowExtButtonBar id so
-// teardownInjection removes it automatically when the user navigates away
+// injects a visible error notice with a Retry button. Uses a distinct id from the
+// success button bar so handleChanges() can distinguish the two states and so a
+// Retry click removes only the error element before re-fetching.
 function showFetchError( errorMessage ) {
-    if( document.getElementById( "flowExtButtonBar" ) ) {
+    if( document.getElementById( "flowExtButtonBar" )
+            || document.getElementById( "flowExtErrorBanner" ) ) {
         return;
     }
     const container = document.querySelector( SELECTORS.flowActionButtons )
@@ -238,11 +244,25 @@ function showFetchError( errorMessage ) {
         return;
     }
     const errEl = document.createElement( "div" );
-    errEl.setAttribute( "id", "flowExtButtonBar" );
+    errEl.setAttribute( "id", "flowExtErrorBanner" );
     errEl.style.cssText = "color: #c62828; font-size: 12px; padding: 4px 8px; "
         + "display: flex; align-items: center; gap: 6px;";
     errEl.title = errorMessage;
-    errEl.textContent = "⚠ Flow Extension: could not load flow definition";
+
+    const label = document.createElement( "span" );
+    label.textContent = "⚠ Flow Extension: could not load flow definition";
+    errEl.appendChild( label );
+
+    const retryButton = document.createElement( "button" );
+    retryButton.setAttribute( "type", "button" );
+    retryButton.setAttribute( "style", BUTTON_STYLE );
+    retryButton.textContent = "Retry";
+    retryButton.addEventListener( "click", function() {
+        errEl.remove();
+        getSessionId( currentUrlFlowId() );
+    } );
+    errEl.appendChild( retryButton );
+
     container.insertBefore( errEl, container.firstChild );
     injectedFlowId = currentUrlFlowId();
 }

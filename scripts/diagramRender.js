@@ -68,14 +68,11 @@ function laneOffset( index, total ) {
 }
 
 // assigns each connector a source-side and target-side lane index.
-// For right/left edges the sort key is the Y distance between the two
-// endpoints: far targets claim the outer (leftmost) lanes whose bend
-// columns sit close to the source, so their longer vertical runs happen
-// in the wider open space near the source side of the gap. Close targets
-// get the inner (rightmost) lanes whose bend columns sit near the target,
-// keeping their short vertical hops tucked against the destination. This
-// reduces visual crossings in fan-out flows where targets span a wide
-// vertical range. Bottom/top edges fan by X position as before.
+// Right-edge exits are ordered by the target's Y position so the exit
+// point on the source mirrors the target's vertical position: the topmost
+// target uses the top lane, the bottommost uses the bottom lane. This
+// keeps fan-out connectors parallel and avoids crossings. Bottom/top
+// edges fan by X position.
 function assignLanesByPosition( connectors ) {
     const cy = r => ( r.y + HEADER_HEIGHT + r.y2 ) / 2;
     const cx = r => ( r.x + r.x2 ) / 2;
@@ -104,10 +101,9 @@ function assignLanesByPosition( connectors ) {
             arr.forEach( ( c, i ) => assign( c, i ) );
         }
     };
-    // descending Y-distance: far targets → low index (left lanes),
-    // close targets → high index (right lanes)
-    const vertDist = c => Math.abs( cy( c.tgtRect ) - cy( c.srcRect ) );
-    order( srcRight,  c => -vertDist( c ),  ( c, i ) => c.srcLaneIdx = i );
+    // ascending target Y: topmost target → lowest index (top lane on source),
+    // bottommost target → highest index (bottom lane on source)
+    order( srcRight,  c => cy( c.tgtRect ), ( c, i ) => c.srcLaneIdx = i );
     order( srcBottom, c => cx( c.tgtRect ), ( c, i ) => c.srcLaneIdx = i );
     order( tgtLeft,   c => cy( c.srcRect ), ( c, i ) => c.tgtLaneIdx = i );
     order( tgtTop,    c => cx( c.srcRect ), ( c, i ) => c.tgtLaneIdx = i );

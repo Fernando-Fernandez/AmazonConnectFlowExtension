@@ -108,6 +108,11 @@ async function populateOllamaModels( modelSelect, cfg ) {
         // Ollama unreachable — fall through to the hardcoded list
     }
 
+    // the user may have switched to a different provider while the fetch was in flight
+    if( document.getElementById( "providerSelect" ).value !== "ollama" ) {
+        return;
+    }
+
     modelSelect.innerHTML = "";
     names.forEach( name => {
         const option = document.createElement( "option" );
@@ -117,6 +122,9 @@ async function populateOllamaModels( modelSelect, cfg ) {
     } );
 
     chrome.storage.local.get( providerModelName( providerId ) ).then( stored => {
+        if( document.getElementById( "providerSelect" ).value !== "ollama" ) {
+            return;
+        }
         const savedModel = stored?.[ providerModelName( providerId ) ];
         modelSelect.value = ( savedModel && names.includes( savedModel ) )
             ? savedModel : ( names[ 0 ] ?? cfg.defaultModel );

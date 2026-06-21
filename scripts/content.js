@@ -20,14 +20,39 @@ let injectedFlowId;        // the ?id= the visible button bar belongs to
 let currentFlowDefinition; // parsed definition for the flow currently handled
 let currentFlowId;         // the ?id= currentFlowDefinition belongs to
 let fetchInFlightId;       // the ?id= a flow-definition fetch is running for
+let outsideClickHandler;   // document-level listener that closes the iframe on outside click
 
 function currentUrlFlowId() {
     return new URLSearchParams( location.search ).get( "id" );
 }
 
+// hides the iframe and resets both button labels to their "View" state
+function closeIframe() {
+    const iframe = document.getElementById( "flowIframe" );
+    const toggleFlowButton = document.getElementById( "toggleFlowButton" );
+    const toggleDefinitionButton = document.getElementById( "toggleDefinitionButton" );
+    if( iframe ) {
+        iframe.style.display = "none";
+    }
+    if( toggleFlowButton ) {
+        toggleFlowButton.innerText = "View Flow";
+    }
+    if( toggleDefinitionButton ) {
+        toggleDefinitionButton.innerText = "View Flow Definition";
+    }
+    if( outsideClickHandler ) {
+        document.removeEventListener( "click", outsideClickHandler, true );
+        outsideClickHandler = undefined;
+    }
+}
+
 // remove the injected bar/iframe and clear flow-specific state, so leaving the
 // designer or switching flows starts clean instead of leaving stale UI behind
 function teardownInjection() {
+    if( outsideClickHandler ) {
+        document.removeEventListener( "click", outsideClickHandler, true );
+        outsideClickHandler = undefined;
+    }
     document.getElementById( "flowExtButtonBar" )?.remove();
     document.getElementById( "flowIframe" )?.remove();
     clearTimeout( instantiationTimer );
@@ -249,49 +274,60 @@ function prepareForDiagram( flowDefinitionParam ) {
 }
 
 function showDiagram( flowDefinitionParam, sourceButton ) {
-    // toggle either button or both depending on state
     let toggleFlowButton = document.getElementById( "toggleFlowButton" );
     let toggleDefinitionButton = document.getElementById( "toggleDefinitionButton" );
     let flowIframe = document.getElementById( "flowIframe" );
     let buttonIsDefinitionButton = ( sourceButton.innerText.includes( "Definition" ) );
     const type = ( buttonIsDefinitionButton ? "Flow Definition" : "Flow" );
+
     if( sourceButton.innerText !== "View Flow" && sourceButton.innerText !== "View Flow Definition" ) {
-        // toggle both buttons off
-        toggleFlowButton.innerText = "View Flow";
-        toggleDefinitionButton.innerText = "View Flow Definition";
-        if( flowIframe ) {
-            flowIframe.style.display = "none";
-        }
+        // button is already in "Hide" state — close the iframe
+        closeIframe();
         return;
-    } else {
-        // toggle on the button that was clicked
-        toggleFlowButton.innerText = "View Flow";
-        toggleDefinitionButton.innerText = "View Flow Definition";
-        sourceButton.innerText = "Hide " + type;
     }
+
+    // reset both, then mark only the clicked button as active
+    toggleFlowButton.innerText = "View Flow";
+    toggleDefinitionButton.innerText = "View Flow Definition";
+    sourceButton.innerText = "Hide " + type;
 
     if( ! flowIframe ) {
         let designerContainer = document.querySelector( SELECTORS.designerContainer )
                             ?? document.querySelector( SELECTORS.graphContainer );
-        // append iframe
         let popupSrc = chrome.runtime.getURL( "popup.html" );
         flowIframe = document.createElement( "iframe" );
         flowIframe.setAttribute( "id", "flowIframe" );
         flowIframe.style.position = "absolute";
-        flowIframe.style.top = "110px";
+        flowIframe.style.top = "130px";
         flowIframe.style.left = "60px";
         flowIframe.style.zIndex = "999";
-        flowIframe.setAttribute( "width", designerContainer.offsetWidth );
-        flowIframe.setAttribute( "height", designerContainer.offsetHeight );
+        flowIframe.setAttribute( "width", designerContainer.offsetWidth + 60 );
+        flowIframe.setAttribute( "height", designerContainer.offsetHeight + 60 );
         flowIframe.src = popupSrc;
         designerContainer.appendChild( flowIframe );
     } else {
         flowIframe.style.display = "block";
     }
 
+    // close the iframe when the user clicks anywhere outside it or the button bar
+    if( outsideClickHandler ) {
+        document.removeEventListener( "click", outsideClickHandler, true );
+    }
+    outsideClickHandler = function( event ) {
+        const bar = document.getElementById( "flowExtButtonBar" );
+        const iframe = document.getElementById( "flowIframe" );
+        if( ! iframe || iframe.style.display === "none" ) {
+            return;
+        }
+        if( ( bar && bar.contains( event.target ) ) || event.target === iframe ) {
+            return;
+        }
+        closeIframe();
+    };
+    document.addEventListener( "click", outsideClickHandler, true );
+
     instantiationTimer = setTimeout( () => {
         clearTimeout( instantiationTimer );
         chrome.runtime.sendMessage( { flow: flowDefinitionParam, type: type } );
     }, 1000 );
-    
 }

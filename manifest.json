@@ -38,9 +38,19 @@
     , "permissions": [
                 "cookies"
                 , "storage"
+                , "declarativeNetRequestWithHostAccess"
               ]
+
+    , "declarative_net_request": {
+      "rule_resources": [ {
+        "id": "ollama_origin",
+        "enabled": true,
+        "path": "rules.json"
+      } ]
+    }
   
     , "host_permissions": [
+      "http://localhost:11434/*",
       "https://*.connect.aws/*"
       , "https://api.openai.com/*"
       , "https://api.anthropic.com/*"

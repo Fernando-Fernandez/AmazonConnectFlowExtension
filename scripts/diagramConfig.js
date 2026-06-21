@@ -23,7 +23,7 @@ const ERROR_TEXT_COLOR = "red";
 const NORMAL_TEXT_COLOR = "dimgray";
 const OFFSET_TEXT_TO_LINE_Y = -5;
 // orthogonal connector routing
-const OBSTACLE_CLEARANCE = 14;   // gap a connector keeps from element rectangles
+const OBSTACLE_CLEARANCE = 25;   // gap a connector keeps from element rectangles
 const LANE_SPACING = 21;         // spacing between parallel connectors on one side
 const LANE_EDGE_PAD = 14;        // offset of the first lane from the element corner
 const MAX_BODY_HEIGHT = 220;     // cap on element growth to seat incoming lanes

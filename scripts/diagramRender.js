@@ -67,9 +67,16 @@ function laneOffset( index, total ) {
     return ( index - ( ( total || 1 ) - 1 ) / 2 ) * LANE_SPACING;
 }
 
-// assigns each connector a source-side and target-side lane index ordered by the
-// opposite endpoint's position, so parallel connectors don't cross. Right/left
-// edges fan vertically (sort by Y); bottom/top fan horizontally (sort by X).
+// assigns each connector two source-side and two target-side indices.
+//
+// srcExitIdx  — Y slot on the source right edge, sorted by target Y:
+//               topmost target → top slot, bottommost → bottom slot.
+// srcLaneIdx  — bend-column position in the gap (source side wins):
+//               far targets bend left (early), close targets bend right.
+// tgtEntryIdx — Y slot on the target left edge, sorted by source Y:
+//               topmost source → top slot, bottommost → bottom slot.
+// tgtLaneIdx  — bend-column position in the gap (target side wins):
+//               close sources bend left (early), far sources bend right.
 function assignLanesByPosition( connectors ) {
     const cy = r => ( r.y + HEADER_HEIGHT + r.y2 ) / 2;
     const cx = r => ( r.x + r.x2 ) / 2;
@@ -98,10 +105,13 @@ function assignLanesByPosition( connectors ) {
             arr.forEach( ( c, i ) => assign( c, i ) );
         }
     };
-    order( srcRight,  c => cy( c.tgtRect ), ( c, i ) => c.srcLaneIdx = i );
-    order( srcBottom, c => cx( c.tgtRect ), ( c, i ) => c.srcLaneIdx = i );
-    order( tgtLeft,   c => cy( c.srcRect ), ( c, i ) => c.tgtLaneIdx = i );
-    order( tgtTop,    c => cx( c.srcRect ), ( c, i ) => c.tgtLaneIdx = i );
+    const vertDist = c => Math.abs( cy( c.tgtRect ) - cy( c.srcRect ) );
+    order( srcRight,  c => cy( c.tgtRect ), ( c, i ) => c.srcExitIdx  = i );  // exit Y  → by target Y
+    order( srcRight,  c => -vertDist( c ),  ( c, i ) => c.srcLaneIdx  = i );  // bend X  → far=left, close=right
+    order( srcBottom, c => cx( c.tgtRect ), ( c, i ) => c.srcLaneIdx  = i );
+    order( tgtLeft,   c => cy( c.srcRect ), ( c, i ) => c.tgtEntryIdx = i );  // entry Y → by source Y
+    order( tgtLeft,   c => vertDist( c ),   ( c, i ) => c.tgtLaneIdx  = i );  // bend X  → close=left, far=right
+    order( tgtTop,    c => cx( c.srcRect ), ( c, i ) => c.tgtLaneIdx  = i );
 }
 
 // ---- Connector routing ------------------------------------------------------
@@ -139,18 +149,22 @@ function tryChannelRoute( exitPoint, entryPoint, srcRect, tgtRect, targetToRight
 
 // routes and draws one connector with lane offsets on both the source and target
 // sides. Tries a clean channel route first; falls back to the Dijkstra router.
-function drawConnector( srcRect, tgtRect, lineText, lineColor, textColor, obstacles, flowSvg, srcLaneIdx, tgtLaneIdx ) {
+// srcExitIdx/tgtEntryIdx control the Y slot on the source/target edge (by position).
+// srcLaneIdx/tgtLaneIdx control the bend-column in the gap (by distance).
+// For bottom/top connectors both roles share one index (no decoupling needed).
+function drawConnector( srcRect, tgtRect, lineText, lineColor, textColor, obstacles, flowSvg, srcLaneIdx, tgtLaneIdx, srcExitIdx, tgtEntryIdx ) {
     const targetToRight = tgtRect.x >= srcRect.x2 - 20;
 
     let exitPoint, routeStart, channel;
     if( targetToRight ) {
         const total = srcRect.outgoingRightTotal || 1;
-        const idx = srcLaneIdx ?? 0;
+        const exitIdx = srcExitIdx ?? srcLaneIdx ?? 0;
+        const bendIdx = srcLaneIdx ?? 0;
         const midY = ( srcRect.y + HEADER_HEIGHT + srcRect.y2 ) / 2;
-        const ey = clampToEdge( midY + laneOffset( idx, total ), srcRect.y + HEADER_HEIGHT + 5, srcRect.y2 - 5 );
+        const ey = clampToEdge( midY + laneOffset( exitIdx, total ), srcRect.y + HEADER_HEIGHT + 5, srcRect.y2 - 5 );
         exitPoint = { x: srcRect.x2, y: ey };
         routeStart = { x: srcRect.x2 + OBSTACLE_CLEARANCE, y: ey };
-        channel = { idx, total };
+        channel = { idx: bendIdx, total };
     } else {
         const total = srcRect.outgoingBottomTotal || 1;
         const idx = srcLaneIdx ?? 0;
@@ -164,12 +178,13 @@ function drawConnector( srcRect, tgtRect, lineText, lineColor, textColor, obstac
     let entryPoint, routeEnd, entryChannel;
     if( targetToRight ) {
         const total = tgtRect.incomingLeftTotal || 1;
-        const idx = tgtLaneIdx ?? 0;
+        const entryIdx = tgtEntryIdx ?? tgtLaneIdx ?? 0;
+        const bendIdx  = tgtLaneIdx ?? 0;
         const midY = ( tgtRect.y + HEADER_HEIGHT + tgtRect.y2 ) / 2;
-        const ny = clampToEdge( midY + laneOffset( idx, total ), tgtRect.y + HEADER_HEIGHT + 5, tgtRect.y2 - 5 );
+        const ny = clampToEdge( midY + laneOffset( entryIdx, total ), tgtRect.y + HEADER_HEIGHT + 5, tgtRect.y2 - 5 );
         entryPoint = { x: tgtRect.x, y: ny };
         routeEnd = { x: tgtRect.x - OBSTACLE_CLEARANCE, y: ny };
-        entryChannel = { idx, total };
+        entryChannel = { idx: bendIdx, total };
     } else {
         const total = tgtRect.incomingTopTotal || 1;
         const idx = tgtLaneIdx ?? 0;
@@ -705,7 +720,7 @@ function setFlow( flowDefinition, displayType ) {
             : ( c.type === "Error" ? ERROR_LINE_COLOR : NORMAL_LINE_COLOR );
         const textColor = c.isSuccess ? SUCCESS_TEXT_COLOR
             : ( c.type === "Error" ? ERROR_TEXT_COLOR : NORMAL_TEXT_COLOR );
-        drawConnector( c.srcRect, c.tgtRect, c.text, lineColor, textColor, obstacles, flowSvg, c.srcLaneIdx, c.tgtLaneIdx );
+        drawConnector( c.srcRect, c.tgtRect, c.text, lineColor, textColor, obstacles, flowSvg, c.srcLaneIdx, c.tgtLaneIdx, c.srcExitIdx, c.tgtEntryIdx );
     }
 
     if( flowSvg ) {

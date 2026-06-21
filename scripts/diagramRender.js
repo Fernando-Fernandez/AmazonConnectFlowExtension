@@ -379,52 +379,59 @@ function buildActionMap( contactFlowContent ) {
     return { actionMap, idCounterToIdentifierMap };
 }
 
-// builds the Markdown element table string and attaches transitionArray /
-// typeDescription / elementDescription to each action (needed for the table
-// rows and the diagram draw step)
+// builds the Markdown element table string and a per-action metadata map.
+// Returns { stepByStepMDTable, actionMeta } where actionMeta maps each
+// action Identifier to { elementDescription, typeDescription, transitionArray }.
+// No properties are written onto the action objects themselves.
 function buildStepTable( actionMap, flowName, flowDescription ) {
-    let stepByStepMDTable = `${ flowName }\nDescription: ${ flowDescription }\n\n`
-        + '|Element id|Type|Parameters|Success element id|Condition|Condition element id|\n'
-        + '|-|-|-|-|-|-|\n';
-
+    // Pass 1: compute display metadata for every action before building rows, so
+    // type-description cross-references are available regardless of iteration order.
+    const actionMeta = new Map();
     for( const [ identifier, action ] of actionMap ) {
         const elementDescription = getFullDescription( action );
-        action.elementDescription = elementDescription;
-
-        const id = action.Identifier;
-        const nextId = action.Transitions?.NextAction ?? "";
         let type = ACTION_TYPE_MAP.get( action.Type ) ?? action.Type;
         type = ( action.StartAction ? "START: " : "" ) + type;
-
-        const escapedDesc = elementDescription.replaceAll( "|", '/' );
-        let elementRowPrefix = `|${ id }|${ type }|${ escapedDesc }|${ nextId }|`;
-
-        if( ! action.Identifier.match( /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/ ) ) {
-            type = action.Identifier + ": " + type;
-        }
-        action.typeDescription = type;
-
+        // non-GUID identifiers are human-readable names; prefix them so the diagram
+        // header and cross-reference labels carry the meaningful name
+        const typeDescription = identifier.match( /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/ )
+            ? type : identifier + ": " + type;
         const rawTransitions = [];
         if( action.Transitions?.Conditions ) rawTransitions.push( ...action.Transitions.Conditions );
         if( action.Transitions?.Errors ) rawTransitions.push( ...action.Transitions.Errors );
-
-        action.transitionArray = rawTransitions.map( v => {
+        const transitionArray = rawTransitions.map( v => {
             if( v.ErrorType ) {
                 return { Text: v.ErrorType, NextAction: v.NextAction, ErrorType: v.ErrorType, Type: "Error" };
             }
             const condition = `${ v.Condition?.Operator } ${ v.Condition?.Operands }`;
             return { Text: condition, NextAction: v.NextAction, Condition: condition, Type: "Condition" };
         } );
+        actionMeta.set( identifier, { elementDescription, typeDescription, transitionArray } );
+    }
 
-        action.transitionArray.forEach( v => {
-            let innerNextId = v.NextAction ?? "";
-            let nextAction = actionMap.get( innerNextId );
-            nextAction = ( nextAction?.typeDescription ) ? ` (${ nextAction.typeDescription })` : '';
-            stepByStepMDTable += elementRowPrefix + `${ v.Text }|${ innerNextId }${ nextAction }|\n`;
+    // Pass 2: build the Markdown table rows using the now-complete metadata map
+    let stepByStepMDTable = `${ flowName }\nDescription: ${ flowDescription }\n\n`
+        + '|Element id|Type|Parameters|Success element id|Condition|Condition element id|\n'
+        + '|-|-|-|-|-|-|\n';
+
+    for( const [ identifier, action ] of actionMap ) {
+        const { elementDescription, transitionArray } = actionMeta.get( identifier );
+        const id = action.Identifier;
+        const nextId = action.Transitions?.NextAction ?? "";
+        // row's own Type column: base label without the identifier prefix
+        let type = ACTION_TYPE_MAP.get( action.Type ) ?? action.Type;
+        type = ( action.StartAction ? "START: " : "" ) + type;
+        const escapedDesc = elementDescription.replaceAll( "|", '/' );
+        let elementRowPrefix = `|${ id }|${ type }|${ escapedDesc }|${ nextId }|`;
+
+        transitionArray.forEach( v => {
+            const innerNextId = v.NextAction ?? "";
+            const suffix = actionMeta.get( innerNextId )?.typeDescription
+                ? ` (${ actionMeta.get( innerNextId ).typeDescription })` : '';
+            stepByStepMDTable += elementRowPrefix + `${ v.Text }|${ innerNextId }${ suffix }|\n`;
             elementRowPrefix = '|||||';
         } );
 
-        if( action.transitionArray.length <= 0 ) {
+        if( transitionArray.length <= 0 ) {
             stepByStepMDTable += elementRowPrefix + `||\n`;
         }
     }
@@ -434,11 +441,11 @@ function buildStepTable( actionMap, flowName, flowDescription ) {
         stepByStepMDTable = stepByStepMDTable.replaceAll( identifier, action.idCounter );
     }
 
-    return { stepByStepMDTable };
+    return { stepByStepMDTable, actionMeta };
 }
 
 // renders the HTML definition table (Flow Definition view)
-function renderDefinitionTable( flowDivElement, stepByStepMDTable, idCounterToIdentifierMap, actionMap ) {
+function renderDefinitionTable( flowDivElement, stepByStepMDTable, idCounterToIdentifierMap, actionMap, actionMeta ) {
     let flowTableContainer = document.getElementById( "flowTableContainer" );
     if( flowTableContainer ) {
         flowTableContainer.remove();
@@ -456,8 +463,8 @@ function renderDefinitionTable( flowDivElement, stepByStepMDTable, idCounterToId
             return entireMatch;
         }
         const identifier = idCounterToIdentifierMap.get( testDigits );
-        const nextAction = actionMap.get( identifier );
-        const suffix = nextAction?.typeDescription ? ` (${ nextAction.typeDescription })` : '';
+        const suffix = actionMeta?.get( identifier )?.typeDescription
+            ? ` (${ actionMeta.get( identifier ).typeDescription })` : '';
         return `</td><td><a href="#${ testDigits }" >${ content }${ suffix }</a></td>`;
     };
 
@@ -484,7 +491,7 @@ function renderDefinitionTable( flowDivElement, stepByStepMDTable, idCounterToId
 }
 
 // draws rectangles for each positioned element and returns the bounding box
-function renderElements( flowSvg, actionMap, incomingCounts, outgoingCounts ) {
+function renderElements( flowSvg, actionMap, incomingCounts, outgoingCounts, actionMeta ) {
     let minX = 9999999, minY = 9999999, maxX = 0, maxY = 0;
 
     for( const [ identifier, action ] of actionMap ) {
@@ -492,12 +499,13 @@ function renderElements( flowSvg, actionMap, incomingCounts, outgoingCounts ) {
             continue;
         }
 
-        let description = action.elementDescription;
+        const meta = actionMeta.get( identifier );
+        let description = meta?.elementDescription ?? '';
         const conditionSummary = getConditionSummary( action );
         if( conditionSummary ) {
             description += ' | ' + conditionSummary;
         }
-        const type = action.typeDescription;
+        const type = meta?.typeDescription ?? '';
         const x = action.position.x * SPACE_INCREASE_FACTOR;
         const y = action.position.y * SPACE_INCREASE_FACTOR;
 
@@ -642,9 +650,8 @@ function setFlow( flowDefinition, displayType ) {
         flowDivElement.appendChild( flowSvg );
     }
 
-    // Phase 2: build the Markdown element table (also sets action.transitionArray
-    // / typeDescription / elementDescription used below)
-    const { stepByStepMDTable } = buildStepTable( actionMap, flowName, flowDescription );
+    // Phase 2: build the Markdown element table and per-action display metadata
+    const { stepByStepMDTable, actionMeta } = buildStepTable( actionMap, flowName, flowDescription );
 
     // persist per-render state (used by Markdown export and the AI panel)
     lastContactFlowContent = contactFlowContent;
@@ -661,7 +668,7 @@ function setFlow( flowDefinition, displayType ) {
 
     // Phase 3a: definition view — render HTML table and return
     if( displayType === "Flow Definition" ) {
-        renderDefinitionTable( flowDivElement, stepByStepMDTable, idCounterToIdentifierMap, actionMap );
+        renderDefinitionTable( flowDivElement, stepByStepMDTable, idCounterToIdentifierMap, actionMap, actionMeta );
         return;
     }
 
@@ -670,7 +677,7 @@ function setFlow( flowDefinition, displayType ) {
     const incomingCounts = countIncomingConnectors( actionArray );
     const outgoingCounts = countOutgoingConnectors( actionArray );
 
-    const { minX, minY, maxX, maxY } = renderElements( flowSvg, actionMap, incomingCounts, outgoingCounts );
+    const { minX, minY, maxX, maxY } = renderElements( flowSvg, actionMap, incomingCounts, outgoingCounts, actionMeta );
 
     flowSvg.setAttribute( "viewBox",
         `${ minX - 10 } ${ minY - 50 } ${ maxX + MAX_RECT_WIDTH - minX + 20 } ${ maxY - minY + 70 }` );

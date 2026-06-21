@@ -37,8 +37,12 @@ document.getElementById( "modelSelect" ).addEventListener( 'change', function() 
 initProviderUI();
 initQuickPrompts();
 
-chrome.runtime.onMessage.addListener( function( request, sender, sendResponse ) {
-    if( request.flow ) {
-        setFlow( request.flow, request.type );
+// receive flow data from the content script via postMessage
+window.addEventListener( "message", function( event ) {
+    if( event.source === window.parent && event.data?.type === "flowExtData" ) {
+        setFlow( event.data.flow, event.data.displayType );
     }
 } );
+
+// signal to content.js that the popup is ready to receive flow data
+window.parent.postMessage( { type: "flowExtReady" }, "*" );

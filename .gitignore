@@ -1,4 +1,4 @@
-*.json
+sample*.json
 openAIKey.txt
 _metadata/
 *.zip

@@ -1,3 +1,4 @@
-sampleFlow.json
+*.json
 openAIKey.txt
 _metadata/
+*.zip
